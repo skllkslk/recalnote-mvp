@@ -1,5 +1,10 @@
 package com.recallnote.core;
 
+import com.recallnote.core.epic.application.EpicService;
+import com.recallnote.core.identity.application.UserProfileService;
+
+import com.recallnote.core.identity.application.SocialIdentityService;
+
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
@@ -17,12 +22,16 @@ import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(controllers={ApiController.class, AuthController.class, NotionImportController.class}, properties={
+@WebMvcTest(controllers={com.recallnote.core.record.api.RecordController.class, ApiController.class, AuthController.class, NotionImportController.class}, properties={
     "spring.security.oauth2.client.registration.google.client-id=test-client", "spring.security.oauth2.client.registration.google.client-secret=test-secret", "app.public-base-url=https://example.com", "app.dev-user-enabled=false"})
 @Import(SecurityConfig.class)
 class SecurityTest {
+    @MockBean EpicService epics;
+    @MockBean UserProfileService profiles;
     @Autowired MockMvc mvc;
     @MockBean JdbcTemplate db;
+    @MockBean com.recallnote.core.identity.persistence.IdentityStore identityStore;
+    @MockBean com.recallnote.core.record.application.RecordService records;
     @MockBean SocialIdentityService identities;
     @MockBean NotionImportService notionImports;
 
@@ -75,8 +84,8 @@ class SecurityTest {
     @Test void recordQueriesUseEachAuthenticatedOwner() throws Exception {
         mvc.perform(get("/api/v1/records").with(oidcLogin().oidcUser(user("member-a")))).andExpect(status().isOk());
         mvc.perform(get("/api/v1/records").with(oidcLogin().oidcUser(user("member-b")))).andExpect(status().isOk());
-        verify(db).queryForList(contains("WHERE user_id=?"), eq("member-a"));
-        verify(db).queryForList(contains("WHERE user_id=?"), eq("member-b"));
+        verify(records).list("member-a");
+        verify(records).list("member-b");
     }
     @Test void csrfEndpointAndHealthArePublic() throws Exception {
         mvc.perform(get("/auth/csrf")).andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty());

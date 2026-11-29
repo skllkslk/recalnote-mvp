@@ -1,5 +1,10 @@
 package com.recallnote.core;
 
+import com.recallnote.core.epic.application.EpicService;
+import com.recallnote.core.identity.application.UserProfileService;
+
+import com.recallnote.core.record.application.RecordService;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -17,8 +22,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class AgentSessionRecordsTest {
+    private final EpicService epics = org.mockito.Mockito.mock(EpicService.class);
+    private final UserProfileService profiles = org.mockito.Mockito.mock(UserProfileService.class);
+    private final RecordService records = mock(RecordService.class);
     private final JdbcTemplate db=mock(JdbcTemplate.class);
-    @BeforeEach void user() { ApiController.CURRENT_USER.set("owner"); }
+    @BeforeEach void user() { ApiController.CURRENT_USER.set("owner");
+        when(profiles.get("owner")).thenReturn(Map.of("displayName","","occupation","","currentGoal","","experienceSummary","","interests","[]","useCase","CAREER")); }
     @AfterEach void clear() { ApiController.CURRENT_USER.remove(); }
 
     @Test void selectedOriginalRecordsReachAgentWithoutCreatingDuplicateRecord() throws Exception {
@@ -34,14 +43,12 @@ class AgentSessionRecordsTest {
         });
         server.start();
         try {
-            var tags=new org.postgresql.util.PGobject(); tags.setType("jsonb"); tags.setValue("[\"project:Twin\"]");
-            when(db.queryForMap(contains("FROM record WHERE"),eq(id),eq("owner")))
-                .thenReturn(Map.of("id",id,"title","Imported page","contentMarkdown","Original text","version",3,"tags",tags));
-            when(db.queryForList(contains("FROM epic WHERE"),eq("owner"),eq("CAREER")))
-                .thenReturn(List.of(Map.of("id",UUID.randomUUID(),"title","Career")));
+            when(records.get(eq(id),eq("owner")))
+                .thenReturn(Map.of("id",id,"title","Imported page","contentMarkdown","Original text","version",3,"tags",List.of("project:Twin")));
+            when(epics.active("owner", "CAREER")).thenReturn(Map.of("id",UUID.randomUUID(),"title","Career"));
             when(db.queryForMap(contains("FROM agent_session"),any(UUID.class),eq("owner")))
                 .thenReturn(new HashMap<>(Map.of("id",UUID.randomUUID(),"useCase","CAREER","state","NEEDS_INPUT","cards","[]")));
-            var api=new ApiController(db,"http://127.0.0.1:"+server.getAddress().getPort(),"key","unused");
+            var api=new ApiController(db,"http://127.0.0.1:"+server.getAddress().getPort(),"key",records,epics,profiles);
             api.createAgentSession(Map.of("useCase","CAREER","recordIds",List.of(id.toString(),id.toString())));
             var payload=new ObjectMapper().readTree(received.get());
             assertEquals(1,payload.get("records").size());
@@ -49,28 +56,28 @@ class AgentSessionRecordsTest {
             assertEquals("Original text",payload.get("records").get(0).get("contentMarkdown").asText());
             assertTrue(payload.get("records").get(0).get("tags").isArray());
             assertEquals("project:Twin",payload.get("records").get(0).get("tags").get(0).asText());
-            verify(db,never()).update(startsWith("INSERT INTO record("),any(Object[].class));
+            verify(records,never()).create(any(), anyString(), anyString(), anyString(), anyString());
         } finally { server.stop(0); }
     }
 
     @Test void missingOrUnownedRecordIsRejectedBeforeAnyWrite() {
         UUID id=UUID.randomUUID();
-        when(db.queryForMap(contains("FROM record WHERE"),eq(id),eq("owner")))
+        when(records.get(eq(id),eq("owner")))
             .thenThrow(new EmptyResultDataAccessException(1));
-        var api=new ApiController(db,"http://localhost:1","key","unused");
+        var api=new ApiController(db,"http://localhost:1","key",records,epics,profiles);
         assertThrows(ApiController.NotFoundException.class,()->api.createAgentSession(Map.of("recordIds",List.of(id.toString()))));
         verify(db,never()).update(anyString(),any(Object[].class));
     }
 
     @Test void emptyInputAndOversizedSelectionAreRejected() {
-        var api=new ApiController(db,"http://localhost:1","key","unused");
+        var api=new ApiController(db,"http://localhost:1","key",records,epics,profiles);
         assertEquals(400,assertThrows(ResponseStatusException.class,()->api.createAgentSession(Map.of())).getStatusCode().value());
         assertEquals(400,assertThrows(ResponseStatusException.class,()->api.createAgentSession(Map.of("recordIds",Collections.nCopies(21,UUID.randomUUID().toString())))).getStatusCode().value());
         verifyNoInteractions(db);
     }
 
     @Test void legacyGenerationCannotBypassNpcConfirmation() {
-        var api=new ApiController(db,"http://localhost:1","key","unused");
+        var api=new ApiController(db,"http://localhost:1","key",records,epics,profiles);
         assertEquals(410,assertThrows(ResponseStatusException.class,()->api.generate(Map.of("epicId",UUID.randomUUID().toString()))).getStatusCode().value());
         verifyNoInteractions(db);
     }
@@ -99,14 +106,13 @@ class AgentSessionRecordsTest {
 
     @Test void initialFreeTextIsAttachedAsSupplementInsteadOfCompetingProject() throws Exception {
         UUID original=UUID.randomUUID();
-        when(db.queryForMap(contains("FROM record WHERE"),any(UUID.class),eq("owner")))
-            .thenAnswer(call -> Map.of("id",call.getArgument(1),"title","Record","contentMarkdown","Content","version",1));
-        when(db.queryForList(contains("FROM epic WHERE"),eq("owner"),eq("CAREER")))
-            .thenReturn(List.of(Map.of("id",UUID.randomUUID(),"title","Career")));
+        when(records.get(any(UUID.class),eq("owner")))
+            .thenAnswer(call -> Map.of("id",call.getArgument(0),"title","Record","contentMarkdown","Content","version",1));
+        when(epics.active("owner", "CAREER")).thenReturn(Map.of("id",UUID.randomUUID(),"title","Career"));
         when(db.queryForMap(contains("FROM agent_session"),any(UUID.class),eq("owner")))
             .thenReturn(new HashMap<>(Map.of("id",UUID.randomUUID(),"useCase","CAREER","state","NEEDS_INPUT","cards","[]")));
         try(var agent=new TestAgent()) {
-            new ApiController(db,agent.url(),"key","unused").createAgentSession(Map.of("useCase","CAREER","recordIds",List.of(original.toString()),"contentMarkdown","Extra context"));
+            new ApiController(db,agent.url(),"key",records,epics,profiles).createAgentSession(Map.of("useCase","CAREER","recordIds",List.of(original.toString()),"contentMarkdown","Extra context"));
             var payload=new ObjectMapper().readTree(agent.received.get());
             assertEquals(1,payload.get("records").size());
             assertEquals(original.toString(),payload.get("records").get(0).get("id").asText());
@@ -125,16 +131,15 @@ class AgentSessionRecordsTest {
             when(db.queryForList(contains("FOR UPDATE"),eq(sessionId),eq("owner"))).thenReturn(List.of(Map.of("id",sessionId)));
             when(db.queryForMap(contains("FROM agent_session"),eq(sessionId),eq("owner")))
                 .thenReturn(new HashMap<>(Map.of("id",sessionId,"state","NEEDS_INPUT","useCase","CAREER","context",context,"cards",cards)));
-            when(db.queryForList(contains("FROM epic WHERE"),eq("owner"),eq("CAREER")))
-                .thenReturn(List.of(Map.of("id",epicId,"title","Career")));
-            when(db.queryForMap(contains("FROM epic WHERE"),eq(epicId),eq("owner")))
-                .thenReturn(Map.of("title","Career","completion_criteria","Draft","use_case","CAREER"));
+            when(epics.active("owner", "CAREER")).thenReturn(Map.of("id",epicId,"title","Career"));
+            when(epics.activeById(epicId, "owner"))
+                .thenReturn(Map.of("title","Career","completionCriteria","Draft","useCase","CAREER"));
             when(db.queryForList(contains("FROM quest_proposal WHERE run_id"),any(UUID.class)))
                 .thenReturn(List.of(new HashMap<>(Map.of("id",proposalId,"title","Draft","steps","[]"))));
-            when(db.queryForMap(contains("FROM record WHERE"),any(UUID.class),eq("owner")))
-                .thenAnswer(call -> Map.of("id",call.getArgument(1),"title","Record","contentMarkdown","Content","version",1));
+            when(records.get(any(UUID.class),eq("owner")))
+                .thenAnswer(call -> Map.of("id",call.getArgument(0),"title","Record","contentMarkdown","Content","version",1));
             try(var agent=new TestAgent()) {
-                new ApiController(db,agent.url(),"key","unused").agentTurn(sessionId,Map.of("cardId",cardId,"value","Corrected facts"));
+                new ApiController(db,agent.url(),"key",records,epics,profiles).agentTurn(sessionId,Map.of("cardId",cardId,"value","Corrected facts"));
                 var saved=org.mockito.ArgumentCaptor.forClass(String.class);
                 if(!cardId.equals("replacement-context")) {
                     var review=org.mockito.ArgumentCaptor.forClass(String.class);
@@ -171,9 +176,8 @@ class AgentSessionRecordsTest {
         when(db.queryForList(contains("FOR UPDATE"),eq(sessionId),eq("owner"))).thenReturn(List.of(Map.of("id",sessionId)));
         when(db.queryForMap(contains("FROM agent_session"),eq(sessionId),eq("owner")))
             .thenReturn(new HashMap<>(Map.of("id",sessionId,"state","NEEDS_INPUT","useCase","CAREER","context",context,"cards",cards)));
-        when(db.queryForList(contains("FROM epic WHERE"),eq("owner"),eq("CAREER")))
-            .thenReturn(List.of(Map.of("id",UUID.randomUUID(),"title","Career")));
-        for(UUID id:List.of(first,second)) when(db.queryForMap(contains("FROM record WHERE"),eq(id),eq("owner")))
+        when(epics.active("owner", "CAREER")).thenReturn(Map.of("id",UUID.randomUUID(),"title","Career"));
+        for(UUID id:List.of(first,second)) when(records.get(eq(id),eq("owner")))
             .thenReturn(Map.of("id",id,"title","Record","contentMarkdown","Body","version",1));
         var received=new AtomicReference<String>();
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
@@ -186,7 +190,7 @@ class AgentSessionRecordsTest {
         });
         server.start();
         try {
-            var api=new ApiController(db,"http://127.0.0.1:"+server.getAddress().getPort(),"key","unused");
+            var api=new ApiController(db,"http://127.0.0.1:"+server.getAddress().getPort(),"key",records,epics,profiles);
             var rejected=assertThrows(ResponseStatusException.class,()->api.agentTurn(sessionId,Map.of("cardId","project-selection","value",second.toString())));
             assertEquals(400,rejected.getStatusCode().value());
             api.agentTurn(sessionId,Map.of("cardId","project-selection","value",first.toString()));
@@ -213,12 +217,11 @@ class AgentSessionRecordsTest {
         when(db.queryForList(contains("FOR UPDATE"),eq(session),eq("owner"))).thenReturn(List.of(Map.of("id",session)));
         when(db.queryForMap(contains("FROM agent_session"),eq(session),eq("owner")))
             .thenAnswer(call -> new HashMap<>(Map.of("id",session,"state","NEEDS_INPUT","useCase","CAREER","context",context,"cards",cards)));
-        when(db.queryForList(contains("FROM epic WHERE"),eq("owner"),eq("CAREER")))
-            .thenReturn(List.of(Map.of("id",UUID.randomUUID(),"title","Career")));
-        when(db.queryForMap(contains("FROM record WHERE"),any(UUID.class),eq("owner")))
-            .thenAnswer(call -> Map.of("id",call.getArgument(1),"title","Record","contentMarkdown","Content","version",1));
+        when(epics.active("owner", "CAREER")).thenReturn(Map.of("id",UUID.randomUUID(),"title","Career"));
+        when(records.get(any(UUID.class),eq("owner")))
+            .thenAnswer(call -> Map.of("id",call.getArgument(0),"title","Record","contentMarkdown","Content","version",1));
         try(var agent=new TestAgent()) {
-            var api=new ApiController(db,agent.url(),"key","unused");
+            var api=new ApiController(db,agent.url(),"key",records,epics,profiles);
             var response=api.agentTurn(session,Map.of("cardId","project-selection","value",all));
             var saved=org.mockito.ArgumentCaptor.forClass(String.class);
             verify(db).update(startsWith("UPDATE agent_session SET state=?,context_json="),eq("NEEDS_INPUT"),saved.capture(),anyString(),eq(session),eq("owner"));
@@ -237,12 +240,11 @@ class AgentSessionRecordsTest {
         when(db.queryForList(contains("FOR UPDATE"),eq(session),eq("owner"))).thenReturn(List.of(Map.of("id",session)));
         when(db.queryForMap(contains("FROM agent_session"),eq(session),eq("owner")))
             .thenReturn(new HashMap<>(Map.of("id",session,"state","NEEDS_INPUT","useCase","CAREER","context",context,"cards",cards)));
-        when(db.queryForList(contains("FROM epic WHERE"),eq("owner"),eq("CAREER")))
-            .thenReturn(List.of(Map.of("id",UUID.randomUUID(),"title","Career")));
-        when(db.queryForMap(contains("FROM record WHERE"),any(UUID.class),eq("owner")))
-            .thenAnswer(call -> Map.of("id",call.getArgument(1),"title","Record","contentMarkdown","Content","version",1));
+        when(epics.active("owner", "CAREER")).thenReturn(Map.of("id",UUID.randomUUID(),"title","Career"));
+        when(records.get(any(UUID.class),eq("owner")))
+            .thenAnswer(call -> Map.of("id",call.getArgument(0),"title","Record","contentMarkdown","Content","version",1));
         try(var agent=new TestAgent()) {
-            var api=new ApiController(db,agent.url(),"key","unused");
+            var api=new ApiController(db,agent.url(),"key",records,epics,profiles);
             api.agentTurn(session,Map.of("cardId","project-selection","value",second.toString()));
             assertEquals(0,mapper.readTree(agent.received.get()).get("supplementRecords").size());
             api.agentTurn(session,Map.of("cardId","project-selection","value",first.toString()));

@@ -1,5 +1,10 @@
 package com.recallnote.core;
 
+import com.recallnote.core.epic.application.EpicService;
+import com.recallnote.core.identity.application.UserProfileService;
+
+import com.recallnote.core.record.application.RecordService;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.sql.DriverManager;
 import java.util.*;
@@ -12,6 +17,9 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 /** Uses a dedicated schema in the explicitly supplied disposable test database. */
 @EnabledIfEnvironmentVariable(named="TEST_DB_URL", matches=".+")
 class PostgreSQLEvidenceTest {
+    private final EpicService epics = org.mockito.Mockito.mock(EpicService.class);
+    private final UserProfileService profiles = org.mockito.Mockito.mock(UserProfileService.class);
+    private final RecordService records = org.mockito.Mockito.mock(RecordService.class);
     @Test void migrationPreservesOldEvidenceAndApprovalCopiesEveryPassage() throws Exception {
         String schema="evidence_test_"+UUID.randomUUID().toString().replace("-","");
         String url=System.getenv("TEST_DB_URL"), user=System.getenv("TEST_DB_USER"), password=System.getenv("TEST_DB_PASSWORD");
@@ -38,8 +46,7 @@ class PostgreSQLEvidenceTest {
                 db.update("INSERT INTO proposal_evidence(proposal_id,record_id,record_version,excerpt) VALUES (?,?,1,'Later verification.') ON CONFLICT DO NOTHING",proposal,record);
                 assertEquals(0,db.update("INSERT INTO proposal_evidence(proposal_id,record_id,record_version,excerpt) VALUES (?,?,1,'Later verification.') ON CONFLICT DO NOTHING",proposal,record));
                 ApiController.CURRENT_USER.set("dev-user-001");
-                var api=new ApiController(db,"http://localhost:1","key","unused");
-                assertEquals(List.of("project:Twin"),api.get(record).get("tags"));
+                var api=new ApiController(db,"http://localhost:1","key",records,epics,profiles);
                 assertEquals(2,((List<?>)api.proposal(proposal).get("evidence")).size());
                 var decision=api.decision(proposal,Map.of("action","ACCEPT"));
                 UUID approved=UUID.fromString(decision.get("questId").toString());

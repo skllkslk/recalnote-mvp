@@ -1,5 +1,7 @@
 package com.recallnote.core;
 
+import com.recallnote.core.identity.application.SocialIdentityService;
+
 import java.net.URI;
 import java.util.Arrays;
 import org.springframework.beans.factory.annotation.Value;

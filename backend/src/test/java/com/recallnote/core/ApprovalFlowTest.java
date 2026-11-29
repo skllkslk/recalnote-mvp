@@ -1,5 +1,10 @@
 package com.recallnote.core;
 
+import com.recallnote.core.epic.application.EpicService;
+import com.recallnote.core.identity.application.UserProfileService;
+
+import com.recallnote.core.record.application.RecordService;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -11,8 +16,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class ApprovalFlowTest {
+    private final EpicService epics = org.mockito.Mockito.mock(EpicService.class);
+    private final UserProfileService profiles = org.mockito.Mockito.mock(UserProfileService.class);
+    private final RecordService records = org.mockito.Mockito.mock(RecordService.class);
     private final JdbcTemplate db=mock(JdbcTemplate.class);
-    private final ApiController api=new ApiController(db,"http://localhost:1","key","unused");
+    private final ApiController api=new ApiController(db,"http://localhost:1","key",records,epics,profiles);
     private final UUID id=UUID.randomUUID();
 
     @BeforeEach void user() { ApiController.CURRENT_USER.set("test-user"); }

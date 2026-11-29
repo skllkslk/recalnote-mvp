@@ -4,7 +4,7 @@ import java.util.*;
 import java.util.regex.Pattern;
 
 /** Versioned, deterministic topic suggestions; never project membership. */
-final class RecordTracks {
+public final class RecordTracks {
     static final String VERSION = "keywords-v1";
     private record Rule(String name, Pattern keywords) {}
     private static Rule rule(String name, String keywords) {
@@ -21,13 +21,13 @@ final class RecordTracks {
         rule("기획·협업", "\\b(scrum|agile|retrospective)\\b|요구사항|사용자 인터뷰|스프린트|협업|회고")
     );
 
-    static List<String> classify(String title, String content, String path) {
+    public static List<String> classify(String title, String content, String path) {
         String text = title + "\n" + path + "\n" + content;
         List<String> matches = RULES.stream().filter(rule -> rule.keywords().matcher(text).find()).map(Rule::name).toList();
         return matches.isEmpty() ? List.of("미분류") : matches;
     }
 
-    static List<String> withTags(List<String> tags, String title, String content, String path) {
+    public static List<String> withTags(List<String> tags, String title, String content, String path) {
         Set<String> result = new LinkedHashSet<>();
         tags.stream().filter(tag -> !tag.startsWith("track:") && !tag.startsWith("track-version:")).forEach(result::add);
         classify(title, content, path).forEach(track -> result.add("track:" + track));

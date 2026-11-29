@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.recallnote.core.record.persistence.NotionRecordWriter;
 
 /** Run only against a disposable test database, using the same opt-in as security integration tests. */
 @EnabledIfEnvironmentVariable(named="TEST_DB_URL", matches=".+")
@@ -21,7 +22,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
     "spring.security.oauth2.client.registration.google.client-secret=test-secret", "app.public-base-url=https://example.com", "app.dev-user-enabled=false"})
 class PostgreSQLNotionImportTest {
     @Autowired NotionImportService service;
-    @SpyBean JdbcTemplate db;
+    @Autowired com.recallnote.core.record.application.RecordService records;
+    @Autowired JdbcTemplate db;
+    @SpyBean NotionRecordWriter writer;
 
     private String user() {
         String user = UUID.randomUUID().toString();
@@ -39,16 +42,20 @@ class PostgreSQLNotionImportTest {
         byte[] archive = NotionZipReaderTest.zip(Map.of(NotionZipReaderTest.PAGE, NotionZipReaderTest.text("# 회고\n본문")));
         try {
             assertEquals(1, service.importArchive(a, archive, "Project").imported());
-            db.update("UPDATE record SET content_markdown='사용자 편집',version=2 WHERE user_id=?", a);
+            assertTrue(((java.util.List<?>) records.list(a).get(0).get("tags")).contains("project:Project"));
+            UUID importedId = (UUID) records.list(a).get(0).get("id");
+            records.edit(importedId, a, "사용자 제목", "사용자 편집", "[]");
             assertEquals(1, service.importArchive(a, archive, "").duplicates());
             assertEquals("사용자 편집", db.queryForObject("SELECT content_markdown FROM record WHERE user_id=?", String.class, a));
             assertEquals(1, count(a));
             assertEquals(1, service.importArchive(b, archive, "").imported());
             assertEquals(1, count(b));
             assertEquals(NotionZipReaderTest.PAGE, db.queryForObject("SELECT source_path FROM record WHERE user_id=?", String.class, a));
-            db.update("UPDATE record SET deleted_at=now() WHERE user_id=?", a);
+            records.delete(importedId, a);
             assertEquals(1, service.importArchive(a, archive, "").imported());
             assertEquals(2, count(a));
+            assertEquals(1, records.list(a).size());
+            assertNotEquals(importedId, records.list(a).get(0).get("id"));
         } finally { cleanup(a); cleanup(b); }
     }
 
@@ -60,7 +67,7 @@ class PostgreSQLNotionImportTest {
         doAnswer(invocation -> {
             if (calls.incrementAndGet() == 2) throw new org.springframework.dao.DataAccessResourceFailureException("simulated batch failure");
             return invocation.callRealMethod();
-        }).when(db).update(startsWith("INSERT INTO record("), any(Object[].class));
+        }).when(writer).insert(eq(user), anyList());
         try {
             assertThrows(org.springframework.dao.DataAccessException.class, () -> service.importArchive(user, NotionZipReaderTest.zip(entries), ""));
             assertEquals(0, count(user), "The first batch must not remain after the second fails");
