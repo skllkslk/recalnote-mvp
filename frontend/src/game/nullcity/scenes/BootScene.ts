@@ -2,6 +2,7 @@ import Phaser from "phaser"
 import { COLOR, GAME_H } from "../config"
 import { bakeBarTextures } from "../barTextures"
 import { bakeWomanTextures } from "../woman"
+import { bakeArcadeTextures } from "../arcadeTextures"
 import { drawRogue, NPC_PALETTE, PLAYER_PALETTE, ROGUE_H, ROGUE_POSES, ROGUE_W } from "../rogue"
 
 type Draw = (g: Phaser.GameObjects.Graphics) => void
@@ -45,6 +46,7 @@ export class BootScene extends Phaser.Scene {
     this.bakeStreet()
     bakeBarTextures(this)
     bakeWomanTextures(this)
+    bakeArcadeTextures(this)
     this.scene.start("City")
   }
 
@@ -318,47 +320,6 @@ export class BootScene extends Phaser.Scene {
       g.lineStyle(2, 0xffffff, 1)
       g.beginPath(); g.moveTo(6, 24); g.lineTo(18, 24); g.lineTo(22, 12); g.lineTo(27, 36); g.lineTo(32, 24); g.lineTo(58, 24); g.strokePath()
     })
-    // Bright parlour walls: turquoise paint, a navy stripe, and a ceiling of round pink-and-white ornaments.
-    bake(this, "nc-lab-far", 480, GAME_H, g => {
-      g.fillStyle(0x2aa9a9, 1); g.fillRect(0, 0, 480, GAME_H)
-      g.fillStyle(0x3cc2bf, 1); g.fillRect(0, 176, 480, GAME_H - 176)
-      g.fillStyle(0x000000, 0.08); for (let x = 0; x < 480; x += 120) g.fillRect(x, 70, 3, GAME_H)
-      g.fillStyle(0x1b3b66, 1); g.fillRect(0, 150, 480, 26)
-      g.fillStyle(0xffffff, 0.7); for (let x = 6; x < 480; x += 12) g.fillRect(x, 162, 3, 3)
-      g.fillStyle(0x15305c, 1); g.fillRect(0, 0, 480, 70)
-      g.fillStyle(0x0f2444, 1); g.fillRect(0, 66, 480, 6)
-      for (let i = 0; i < 6; i++) {
-        const cx = 40 + i * 80
-        g.fillStyle(0xff5ea8, 1); g.fillCircle(cx, 30, 32)
-        g.fillStyle(0xffffff, 1); g.fillCircle(cx, 30, 23)
-        g.fillStyle(0xff5ea8, 1); g.fillCircle(cx, 30, 15)
-        g.fillStyle(0xffffff, 1); g.fillCircle(cx, 30, 7)
-      }
-    })
-    bake(this, "nc-lab-mid", 640, GAME_H, g => {
-      // blue lockers, posters and a notice board hung on the wall
-      g.fillStyle(0x3a6ad8, 1); g.fillRect(30, 230, 150, 96)
-      g.fillStyle(0xffffff, 0.85); for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) g.fillRect(36 + c * 29, 236 + r * 30, 24, 25)
-      g.fillStyle(0x2a4ab0, 1); for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) g.fillRect(44 + c * 29, 244 + r * 30, 8, 8)
-      g.fillStyle(0x8a2a2a, 1); g.fillRect(260, 220, 56, 80); g.fillStyle(0x2a1010, 1); g.fillRect(268, 232, 40, 52)
-      g.fillStyle(0xff7ab8, 1); g.fillRect(332, 220, 56, 80); g.fillStyle(0xffe0f0, 1); g.fillRect(340, 232, 40, 40); g.fillStyle(0xffffff, 1); g.fillRect(340, 278, 40, 10)
-      g.fillStyle(0xf0a030, 1); g.fillRect(430, 236, 44, 56); g.fillStyle(0x7a3a10, 1); for (let i = 0; i < 4; i++) g.fillRect(436, 244 + i * 11, 32, 4)
-      g.fillStyle(0xf0a030, 1); g.fillRect(490, 236, 44, 56); g.fillStyle(0x7a3a10, 1); for (let i = 0; i < 4; i++) g.fillRect(496, 244 + i * 11, 32, 4)
-      g.fillStyle(0xffffff, 1); g.fillRect(560, 224, 60, 70); g.fillStyle(0xc03030, 1); g.fillRect(566, 230, 48, 22); g.fillStyle(0x24305a, 1); g.fillRect(566, 258, 48, 4); g.fillRect(566, 268, 36, 4)
-    })
-    // Light-grey concrete: the parlour floor and the slabs that stand in for upper storeys.
-    bake(this, "nc-parlor-floor", 32, 48, g => {
-      g.fillStyle(0xd8dce4, 1); g.fillRect(0, 0, 32, 8)
-      g.fillStyle(0xffffff, 0.8); g.fillRect(0, 0, 32, 2)
-      g.fillStyle(0x9aa2b4, 1); g.fillRect(0, 8, 32, 6)
-      g.fillStyle(0x3a4258, 1); g.fillRect(0, 14, 32, 34)
-      g.fillStyle(0x2a3248, 1); g.fillRect(0, 14, 3, 34); g.fillRect(16, 14, 3, 34)
-    })
-    bake(this, "nc-slab", 96, 14, g => {
-      g.fillStyle(0xe8ebf2, 1); g.fillRect(0, 0, 96, 4)
-      g.fillStyle(0xbcc2d0, 1); g.fillRect(0, 4, 96, 6)
-      g.fillStyle(0x8a92a6, 1); g.fillRect(0, 10, 96, 4)
-    })
     // A tileable DNA double helix (white, tinted at runtime): two strands with rungs, drawn over one period.
     bake(this, "nc-helix", 28, 40, g => {
       for (let y = 0; y < 40; y++) {
@@ -369,57 +330,6 @@ export class BootScene extends Phaser.Scene {
         g.fillStyle(0xffffff, 0.55 + 0.45 * Math.max(0, -Math.cos(t))); g.fillRect(Math.round(b) - 1, y, 3, 1)
         if (y % 5 === 2) { g.fillStyle(0xffffff, 0.45); g.fillRect(Math.min(a, b), y, Math.abs(a - b), 1) }
       }
-    })
-    // Pachinko cabinets in five frame colours: a white sign, a navy panel with a round wheel, an orange tray.
-    const frames = [0xe83aa0, 0x30c8e8, 0xe8d830, 0x50c850, 0x9858e0]
-    const rand = seeded(77)
-    frames.forEach((frame, n) => {
-      bake(this, `nc-pachi-${n}`, 64, 104, g => {
-        g.fillStyle(frame, 1); g.fillRect(0, 0, 64, 104)
-        g.fillStyle(0xffffff, 0.3); g.fillRect(0, 0, 3, 104)
-        g.fillStyle(0x000000, 0.18); g.fillRect(61, 0, 3, 104)
-        g.fillStyle(0xffffff, 1); g.fillRect(4, 4, 56, 16)
-        g.fillStyle(0x24305a, 1); g.fillRect(8, 8, 36, 3); g.fillRect(8, 14, 24, 3)
-        g.fillStyle(frame, 1); g.fillRect(48, 8, 8, 8)
-        g.fillStyle(0x1d2a52, 1); g.fillRect(6, 24, 52, 54)
-        g.fillStyle(0xffffff, 1); g.fillCircle(32, 50, 20)
-        g.fillStyle(0xffd23a, 1); g.fillCircle(32, 50, 16)
-        g.fillStyle(0xff8a2a, 1); g.fillCircle(32, 50, 10)
-        g.fillStyle(0xffffff, 1); g.fillCircle(32, 50, 4)
-        g.fillStyle(0xffffff, 0.8); for (let i = 0; i < 12; i++) g.fillRect(9 + Math.floor(rand() * 46), 27 + Math.floor(rand() * 48), 2, 2)
-        g.fillStyle(0xff9a2a, 1); g.fillRect(6, 82, 52, 16)
-        g.fillStyle(0xc06a10, 1); g.fillRect(6, 94, 52, 4)
-        g.fillStyle(0xdfe7ff, 1); for (let i = 0; i < 6; i++) g.fillCircle(13 + i * 8, 89, 2)
-      })
-    })
-    // Warm marquee bulbs along the top sign, in three frames so they can twinkle gently.
-    for (let frame = 0; frame < 3; frame++) {
-      bake(this, `nc-pachi-lights-${frame}`, 64, 104, g => {
-        for (let x = 6; x <= 58; x += 6) if (((x / 6) | 0) % 3 === frame) { g.fillStyle(0xfff2a0, 1); g.fillRect(x - 1, 1, 3, 3) }
-      })
-    }
-    // Parlour furniture: an orange bench, a pink prize counter with a register, a bright vending machine.
-    bake(this, "nc-bench", 110, 40, g => {
-      g.fillStyle(0xf0a030, 1); g.fillRect(0, 0, 110, 10)
-      g.fillStyle(0xc07818, 1); g.fillRect(0, 8, 110, 3)
-      g.fillStyle(0xf8b848, 1); g.fillRect(0, 12, 110, 8)
-      g.fillStyle(0x8a5818, 1); g.fillRect(8, 20, 6, 20); g.fillRect(96, 20, 6, 20)
-    })
-    bake(this, "nc-counter", 130, 72, g => {
-      g.fillStyle(0xf060b0, 1); g.fillRect(0, 20, 130, 52)
-      g.fillStyle(0xffa0d8, 1); g.fillRect(0, 20, 130, 8)
-      g.fillStyle(0xc03a88, 1); g.fillRect(0, 62, 130, 10); for (let x = 12; x < 130; x += 40) g.fillRect(x, 32, 3, 28)
-      g.fillStyle(0xffffff, 1); g.fillRect(84, 4, 38, 18)
-      g.fillStyle(0x24305a, 1); g.fillRect(90, 8, 26, 8)
-    })
-    bake(this, "nc-vending2", 44, 72, g => {
-      g.fillStyle(0x3a6ad8, 1); g.fillRect(0, 0, 44, 72)
-      g.fillStyle(0xffffff, 1); g.fillRect(4, 4, 36, 28)
-      const cans = [0xff5a5a, 0x5aa8ff, 0xffd23a, 0x6adf6a]
-      for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) { g.fillStyle(cans[(r + c) % 4], 1); g.fillRect(7 + c * 8, 8 + r * 11, 6, 8) }
-      g.fillStyle(0x24305a, 1); g.fillRect(8, 36, 28, 6)
-      g.fillStyle(0x6a5ad8, 1); g.fillRect(4, 46, 36, 22)
-      g.fillStyle(0xffffff, 0.8); g.fillCircle(14, 54, 5); g.fillCircle(30, 60, 3)
     })
     // A holographic control console.
     bake(this, "nc-console", 96, 46, g => {

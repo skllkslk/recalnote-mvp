@@ -2,16 +2,17 @@ import Phaser from "phaser"
 import { FONT, GAME_H, GAME_W, GROUND_H, GROUND_TOP, INTERACT_RANGE } from "../config"
 import { DiveView, NullCityHost, REGISTRY } from "../bridge"
 import { formatElapsed } from "../dive"
-import { glowAt, lowEffects, neonText, pulse } from "../fx"
+import { addVignette, glowAt, lowEffects, neonText, pulse } from "../fx"
 import { climbPath, nearestInteractable, truncateTitle } from "../logic"
 import { bindPause } from "../pause"
 import { Hero } from "../player"
+import { CABINET_NEON, HOOP } from "../gameMachines"
 import { oneWay } from "../pccafe"
 
 const MEMORY_W = 3000
 const GATE_OUT_X = 150
 const GATE_DONE_X = MEMORY_W - 250
-const WALL_DAMAGED = 0xe4ecf2
+const WALL_DAMAGED = 0xe4eaf6
 const WALL_STABLE = 0xffffff
 const ALARM = 0xff3a5a
 const LIQUID_STABLE = 0x22e8ff
@@ -36,13 +37,13 @@ const POD_HEIGHT = 188 * POD_SCALE
 const FLOORS = [{ x: 850, level: 80 }, { x: 1500, level: 130 }, { x: 2150, level: 180 }]
 
 /**
- * Parlour furniture is parallax scenery (scroll factor 0.6), so it must sit inside the stretch of world that
- * can ever be on screen: x in [0, 960 + 0.6 * the furthest camera scroll], about 0 to 2180.
+ * The gaming hall is parallax scenery (scroll factor 0.6), so it must sit inside the stretch of world that can
+ * ever be on screen: x in [0, 960 + 0.6 * the furthest camera scroll], about 0 to 2180.
  */
 const PARALLAX = 0.6
-const CABINET_COLUMNS = [60, 740, 1450]
-const CABINET_SPACING = 118
 const CABINET_SCALE = 1.75
+const CABINET_SPACING = 118
+const CABINET_ROW = 60
 
 type Pod = {
   baseX: number
@@ -76,6 +77,7 @@ export class MemoryScene extends Phaser.Scene {
   private hud!: Phaser.GameObjects.Text
   private gateGlow!: Phaser.GameObjects.Image
   private view!: DiveView
+  private clawHeads: { head: Phaser.GameObjects.Image; cable: Phaser.GameObjects.Rectangle; topY: number }[] = []
   /** Which capsules were already stable at the last refresh, so a jackpot fires only on the change. */
   private wasRestored: boolean[] = []
 
@@ -94,8 +96,7 @@ export class MemoryScene extends Phaser.Scene {
 
     this.far = this.add.tileSprite(0, 0, GAME_W, GAME_H, "nc-lab-far").setOrigin(0).setScrollFactor(0).setDepth(-28)
     this.mid = this.add.tileSprite(0, 0, GAME_W, GAME_H, "nc-lab-mid").setOrigin(0).setScrollFactor(0).setDepth(-20)
-    this.addPachinko()
-    this.addParlorFurniture()
+    this.addArcade()
 
     const ground = this.add.tileSprite(MEMORY_W / 2, GAME_H - GROUND_H / 2, MEMORY_W, GROUND_H, "nc-parlor-floor")
     this.physics.add.existing(ground, true)
@@ -122,6 +123,7 @@ export class MemoryScene extends Phaser.Scene {
     this.add.text(16, GAME_H - 30, "배양 캡슐 속 손상된 기억(◇)에 다가가 E · 모두 안정화하면 오른쪽 문이 열립니다", { ...textStyle(12, "#ffffff"), backgroundColor: "#14305ad9", padding: { x: 8, y: 4 } }).setScrollFactor(0).setDepth(50)
     this.time.addEvent({ delay: 500, loop: true, callback: () => this.refreshHud() })
 
+    if (!this.calm) addVignette(this, 0.95, 0.18)
     this.refresh()
 
     const onDive = (_parent: unknown, value: DiveView | null) => {
@@ -139,6 +141,10 @@ export class MemoryScene extends Phaser.Scene {
     this.far.tilePositionX = scroll * 0.1
     this.mid.tilePositionX = scroll * 0.3
     this.hero.update(time, false)
+    for (const claw of this.clawHeads) {
+      const length = Math.max(4, claw.head.y - claw.topY)
+      claw.cable.setPosition(claw.head.x, claw.topY + length / 2).setSize(2, length)
+    }
 
     this.pods.forEach((pod, index) => {
       const restored = !!this.view.shards[index]?.restored
@@ -158,22 +164,77 @@ export class MemoryScene extends Phaser.Scene {
   }
 
   /**
-   * Rows of pachinko cabinets along the wall, each in its own frame colour with a numbered plate. Only the
-   * marquee bulbs move, twinkling slowly; reduced-motion users get them lit and still.
+   * The arcade along the wall: upright game cabinets, roulette tables under a spinning wall wheel, claw machines
+   * whose claws work on their own, basketball machines that sink a shot now and then, a dance machine, an
+   * air-hockey table with a sliding puck, a photo booth and a vending machine, with a neon sign over each
+   * section. Only the marquee bulbs, the wheel, the claws, the shots and the puck move, and slowly;
+   * reduced-motion users get everything lit and still.
    */
-  private addPachinko() {
+  private addArcade() {
     const lights: Phaser.GameObjects.Image[] = []
-    let number = 1
-    for (const start of CABINET_COLUMNS) {
-      for (let i = 0; i < 4; i++) {
-        const cx = start + i * CABINET_SPACING
-        this.add.image(cx, GROUND_TOP, `nc-pachi-${(number - 1) % 5}`).setOrigin(0.5, 1).setScale(CABINET_SCALE).setScrollFactor(PARALLAX).setDepth(-5)
-        lights.push(this.add.image(cx, GROUND_TOP, `nc-pachi-lights-${number % 3}`).setOrigin(0.5, 1).setScale(CABINET_SCALE).setScrollFactor(PARALLAX).setDepth(-4.9))
-        this.add.rectangle(cx, GROUND_TOP - 12, 88, 18, 0x6a3aa8).setStrokeStyle(2, 0xffffff, 0.9).setScrollFactor(PARALLAX).setDepth(-4.8)
-        this.add.text(cx, GROUND_TOP - 12, `パチンコ ${number}`, textStyle(12, "#ffffff")).setOrigin(0.5).setScrollFactor(PARALLAX).setDepth(-4.7)
-        number++
-      }
+    const titles = ["INVADERS", "MAZE RUN", "SPEED GP", "FIGHTER"]
+    for (let i = 0; i < 4; i++) {
+      const cx = CABINET_ROW + i * CABINET_SPACING
+      const neon = CABINET_NEON[i % CABINET_NEON.length]
+      this.back(this.add.image(cx, GROUND_TOP, `nc-arcade-${i}`).setOrigin(0.5, 1).setScale(CABINET_SCALE), -5)
+      lights.push(this.back(this.add.image(cx, GROUND_TOP, `nc-pachi-lights-${i % 3}`).setOrigin(0.5, 1).setScale(CABINET_SCALE), -4.9))
+      this.back(this.add.rectangle(cx, GROUND_TOP - 12, 92, 18, 0x120e2a).setStrokeStyle(2, neon, 0.9), -4.8)
+      this.back(this.add.text(cx, GROUND_TOP - 12, titles[i], textStyle(11, "#e8f4ff")).setOrigin(0.5), -4.7)
     }
+    this.sign(CABINET_ROW + 177, "ゲームセンター  ARCADE", "#22e8ff")
+
+    // roulette: two tables below a slowly turning wall wheel
+    for (const x of [640, 880]) {
+      this.back(this.add.image(x, GROUND_TOP, "nc-roulette-table").setOrigin(0.5, 1).setScale(1.5), -5)
+      glowAt(this, x, GROUND_TOP - 70, 0xffd23a, 1.6, 0.5, 0.18, -5.1).setScrollFactor(PARALLAX)
+    }
+    const wheel = this.back(this.add.image(760, 200, "nc-wheel").setScale(1.25), -5)
+    glowAt(this, 760, 200, 0x22e8ff, 2.6, 2.6, 0.18, -5.2).setScrollFactor(PARALLAX)
+    if (!this.calm) this.tweens.add({ targets: wheel, angle: 360, duration: 24000, repeat: -1 })
+    this.sign(760, "ルーレット  ROULETTE", "#22e8ff", 96)
+
+    // claw machines, each with a claw that wanders, drops, and comes back up
+    ;[1070, 1180, 1290].forEach((x, n) => {
+      const scale = 1.55
+      const topY = GROUND_TOP - 124 * scale + 22 * scale
+      this.back(this.add.image(x, GROUND_TOP, `nc-claw-machine-${n % 3}`).setOrigin(0.5, 1).setScale(scale), -5)
+      const cable = this.back(this.add.rectangle(x, topY, 2, 4, 0x9aa4b8), -4.95)
+      const head = this.back(this.add.image(x, topY + 8, "nc-claw-head").setOrigin(0.5, 0).setScale(1.3), -4.9)
+      this.clawHeads.push({ head, cable, topY })
+      if (!this.calm) this.wanderClaw(head, x, topY + 8, 26 * scale, 30 * scale, n * 900)
+    })
+    this.sign(1180, "UFOキャッチャー  CLAW", "#ff2a8a", 120)
+
+    // basketball: the shot machines sink a ball every few seconds
+    ;[1440, 1570].forEach((x, n) => {
+      const scale = 1.5
+      this.back(this.add.image(x, GROUND_TOP, "nc-basketball").setOrigin(0.5, 1).setScale(scale), -5)
+      if (!this.calm) this.shootHoops(x, scale, 1200 + n * 1700)
+    })
+    this.sign(1505, "BASKETBALL  HOOPS", "#ffb02e", 150)
+
+    // dance machine, with the four arrow panels glowing in turn
+    const danceX = 1720
+    this.back(this.add.image(danceX, GROUND_TOP, "nc-dance").setOrigin(0.5, 1).setScale(1.5), -5)
+    // offsets from the machine's bottom centre to each arrow panel: up, left, right, down
+    const panels: [number, number, number][] = [[-4.5, -55.5, 0xff2a8a], [-40.5, -25.5, 0x22e8ff], [31.5, -25.5, 0xffb02e], [-4.5, -25.5, 0x4aff9a]]
+    panels.forEach(([dx, dy, color], i) => {
+      const glow = glowAt(this, danceX + dx, GROUND_TOP + dy, color, 0.7, 0.7, 0.35, -4.95).setScrollFactor(PARALLAX)
+      pulse(this, glow, 0.08, 700 + i * 140, this.calm)
+    })
+    this.sign(danceX, "DANCE  DANCE", "#b060ff", 170)
+
+    // air hockey, the puck sliding end to end
+    const hockeyX = 1885
+    this.back(this.add.image(hockeyX, GROUND_TOP, "nc-airhockey").setOrigin(0.5, 1).setScale(1.3), -5)
+    const puck = this.back(this.add.image(hockeyX - 40, GROUND_TOP - 34, "nc-puck").setScale(1.3), -4.9)
+    if (!this.calm) this.tweens.add({ targets: puck, x: hockeyX + 40, duration: 1500, yoyo: true, repeat: -1, ease: "Sine.easeInOut" })
+
+    // a sticker-photo booth and a vending machine at the far end
+    this.back(this.add.image(2030, GROUND_TOP, "nc-photobooth").setOrigin(0.5, 1).setScale(1.5), -5)
+    this.sign(2030, "PHOTO", "#ff2a8a", 190)
+    this.back(this.add.image(2130, GROUND_TOP, "nc-vending2").setOrigin(0.5, 1).setScale(1.5), -5.2)
+
     if (this.calm) return
     let tick = 0
     this.time.addEvent({
@@ -182,16 +243,51 @@ export class MemoryScene extends Phaser.Scene {
     })
   }
 
-  /** Benches, a prize counter and vending machines between the cabinet rows. */
-  private addParlorFurniture() {
-    const place = (key: string, x: number, depth: number) =>
-      this.add.image(x, GROUND_TOP, key).setOrigin(0.5, 1).setScrollFactor(PARALLAX).setDepth(depth)
-    place("nc-bench", 580, -5.2)
-    place("nc-vending2", 670, -5.2).setScale(1.35)
-    place("nc-counter", 1290, -5.2).setScale(1.2)
-    place("nc-vending2", 1385, -5.2).setScale(1.35)
-    place("nc-bench", 1960, -5.2)
-    place("nc-vending2", 2060, -5.2).setScale(1.35)
+  /** A ball arcs from the ramp into the hoop, vanishes in the net, and the next shot follows after a pause. */
+  private shootHoops(machineX: number, scale: number, delay: number) {
+    const left = machineX - 45 * scale
+    const top = GROUND_TOP - 120 * scale
+    const shoot = () => {
+      const ball = this.back(this.add.image(left + HOOP.rampX * scale, top + HOOP.rampY * scale, "nc-ball").setScale(scale * 0.9), -4.85)
+      const hoopX = left + HOOP.x * scale
+      const hoopY = top + HOOP.y * scale
+      this.tweens.add({ targets: ball, x: hoopX, duration: 900, ease: "Linear" })
+      this.tweens.add({
+        targets: ball, y: hoopY - 46 * scale, duration: 430, ease: "Sine.easeOut",
+        onComplete: () => this.tweens.add({
+          targets: ball, y: hoopY + 12 * scale, duration: 470, ease: "Sine.easeIn",
+          onComplete: () => this.tweens.add({ targets: ball, alpha: 0, duration: 220, onComplete: () => ball.destroy() }),
+        }),
+      })
+      this.time.delayedCall(Phaser.Math.Between(2600, 4600), shoot)
+    }
+    this.time.delayedCall(delay, shoot)
+  }
+
+  /** Puts a scenery object on the slow background layer. */
+  private back<T extends Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.ScrollFactor & Phaser.GameObjects.Components.Depth>(item: T, depth: number): T {
+    item.setScrollFactor(PARALLAX).setDepth(depth)
+    return item
+  }
+
+  /** A neon sign on the wall, with a faint glow. */
+  private sign(x: number, text: string, color: string, y = 120) {
+    this.back(neonText(this, x, y, text, 20, color).setStroke("#0b1a2a", 4), -4.6)
+    glowAt(this, x, y, Phaser.Display.Color.HexStringToColor(color).color, text.length / 3, 0.7, 0.16, -4.7).setScrollFactor(PARALLAX)
+  }
+
+  /** The claw drifts sideways inside its case, lowers, rises, and drifts again, forever. */
+  private wanderClaw(head: Phaser.GameObjects.Image, centerX: number, topY: number, halfWidth: number, drop: number, delay: number) {
+    const cycle = () => {
+      this.tweens.add({
+        targets: head, x: centerX + Phaser.Math.Between(-halfWidth, halfWidth), duration: Phaser.Math.Between(1400, 2200), ease: "Sine.easeInOut",
+        onComplete: () => this.tweens.add({
+          targets: head, y: topY + drop, duration: 900, ease: "Sine.easeIn", yoyo: true, hold: 400,
+          onComplete: () => this.time.delayedCall(Phaser.Math.Between(600, 1600), cycle),
+        }),
+      })
+    }
+    this.time.delayedCall(delay, cycle)
   }
 
   /** Floor clutter: thick cables snaking over the street, control consoles, and green slime. */

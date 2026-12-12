@@ -12,7 +12,7 @@ export function drawWoman(g: Phaser.GameObjects.Graphics, bob: 0 | 1) {
     g.fillStyle(color, alpha)
     g.fillRect(x * S, (y + top) * S, w * S, h * S)
   }
-  const hair = 0x2a1a30, hairLight = 0x4a3050, skin = 0xf2c8a8, jacket = 0xe8f0ff, inner = 0x24305a, trim = 0x22e8ff, accent = 0xff7ab8
+  const hair = 0x2f6fe0, hairLight = 0x7ab4ff, skin = 0xf2c8a8, jacket = 0xe8f0ff, inner = 0x24305a, trim = 0x22e8ff, accent = 0xff7ab8
   const b = bob
 
   // legs, boots and pleated skirt stay put while the body breathes
