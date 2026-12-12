@@ -15,12 +15,12 @@ function lerpColor(from: number, to: number, t: number): number {
 }
 
 /** Draws once into a canvas texture. Nearest filtering keeps the pixels crisp when scaled. */
-function bake(scene: Phaser.Scene, key: string, width: number, height: number, draw: Draw) {
+function bake(scene: Phaser.Scene, key: string, width: number, height: number, draw: Draw, smooth = false) {
   const g = scene.make.graphics()
   draw(g)
   g.generateTexture(key, width, height)
   g.destroy()
-  scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST)
+  if (!smooth) scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST)
 }
 
 const S = 2 // one art pixel is 2x2 texture pixels
@@ -43,12 +43,14 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     this.bakeSky()
-    this.bakeSkyline("nc-far", 480, 0x120a2a, 0x1a0f3a, { min: 180, max: 380, widths: [40, 90], seed: 7, glow: false })
+    this.bakeSkyline("nc-far2", 512, 0x3a1a63, 0x4a2478, { min: 130, max: 300, widths: [50, 110], seed: 3, glow: false })
+    this.bakeSkyline("nc-far", 480, 0x1a0d38, 0x24124a, { min: 180, max: 380, widths: [40, 90], seed: 7, glow: false })
     this.bakeSkyline("nc-mid", 640, 0x0a0d1f, 0x101530, { min: 250, max: 460, widths: [70, 130], seed: 21, glow: true })
     this.bakeGround()
     this.bakePlatform()
     this.bakeActors()
     this.bakeTerminal()
+    this.bakeAtmosphere()
     this.scene.start("City")
   }
 
@@ -118,6 +120,51 @@ export class BootScene extends Phaser.Scene {
     bake(this, "nc-npc", 12 * S, 18 * S, g => drawHumanoid(g, {
       hair: 0xdde3ff, skin: 0xd8a888, visor: COLOR.magenta, jacket: COLOR.amber, trim: COLOR.cyan, legs: 0x241a0d,
     }))
+  }
+
+  private bakeAtmosphere() {
+    // Soft round light: stacked translucent discs, tinted and added on top of the scene at runtime.
+    bake(this, "nc-glow", 128, 128, g => {
+      g.fillStyle(0xffffff, 0.045)
+      for (let r = 64; r >= 2; r -= 1) g.fillCircle(64, 64, r)
+    }, true)
+    // Fog: transparent at the top, dense at the bottom.
+    bake(this, "nc-fog", 4, 180, g => {
+      for (let y = 0; y < 180; y++) { g.fillStyle(0xffffff, Math.pow(y / 179, 1.6) * 0.8); g.fillRect(0, y, 4, 1) }
+    }, true)
+    bake(this, "nc-drop", 2, 14, g => { g.fillStyle(0xbfeaff, 1); g.fillRect(0, 0, 2, 14) }, true)
+    bake(this, "nc-dot", 3, 3, g => { g.fillStyle(0xbfeaff, 1); g.fillRect(0, 0, 3, 3) })
+    // Wet street: alternating neon puddle light, tiled along the ground.
+    bake(this, "nc-wet", 64, 10, g => {
+      for (let i = 0; i < 64; i += 2) {
+        const t = Math.abs(Math.sin((i / 64) * Math.PI * 2))
+        g.fillStyle(i < 32 ? COLOR.cyan : COLOR.magenta, 0.08 + t * 0.32)
+        g.fillRect(i, 0, 2, 10)
+      }
+    }, true)
+    bake(this, "nc-car", 28, 8, g => {
+      g.fillStyle(0x0b0f22, 1); g.fillRect(2, 2, 24, 5)
+      g.fillStyle(0x161d3a, 1); g.fillRect(6, 0, 14, 3)
+      g.fillStyle(COLOR.cyan, 1); g.fillRect(0, 3, 3, 2)
+      g.fillStyle(COLOR.magenta, 1); g.fillRect(25, 3, 3, 2)
+    })
+    // Memory dive: a crystal shard, a ghost window floating in the memory, and a door frame.
+    bake(this, "nc-shard", 24, 40, g => {
+      g.fillStyle(0xffffff, 1)
+      g.fillTriangle(12, 0, 22, 14, 12, 40); g.fillTriangle(12, 0, 2, 14, 12, 40)
+      g.fillStyle(0xbfeaff, 1); g.fillTriangle(12, 4, 12, 36, 18, 14)
+      g.fillStyle(0x6b7aa8, 1); g.fillTriangle(12, 4, 12, 36, 6, 14)
+    })
+    bake(this, "nc-pane", 96, 64, g => {
+      g.lineStyle(2, 0xffffff, 1); g.strokeRect(1, 1, 94, 62)
+      g.fillStyle(0xffffff, 0.35); g.fillRect(1, 1, 94, 8)
+      for (let y = 16; y < 58; y += 8) g.fillRect(8, y, 20 + ((y * 7) % 56), 3)
+    })
+    bake(this, "nc-gate", 48, 80, g => {
+      g.fillStyle(0xffffff, 1); g.fillRect(0, 0, 48, 80)
+      g.fillStyle(0x000000, 1); g.fillRect(6, 6, 36, 74)
+      g.fillStyle(0xffffff, 0.35); g.fillRect(10, 10, 28, 70)
+    })
   }
 
   private bakeTerminal() {

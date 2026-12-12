@@ -1,9 +1,32 @@
 // Contract between the React shell and the Phaser game. Keep this file free of Phaser imports.
 
-export type GameRecord = { id: string; title: string; tracks?: string[]; version: number }
+export type GameRecord = {
+  id: string
+  title: string
+  tracks?: string[]
+  version: number
+  contentMarkdown: string
+  createdAt: string
+  projectId?: string
+}
+
+/** What the memory scene draws for an active dive. React owns the session; this is its read-only mirror. */
+export type DiveView = {
+  topic: string
+  startedAt: number
+  shards: { id: string; title: string; restored: boolean }[]
+}
 
 /** Callbacks the game uses to reach back into the React app. */
-export type NullCityHost = { openRecord: (id: string) => void }
+export type NullCityHost = {
+  openRecord: (id: string) => void
+  /** The player chose a topic terminal and confirmed the shards. React starts the session. */
+  beginDive: (topic: string, shardIds: string[]) => void
+  /** The player interacted with shard `index` inside the memory. */
+  interactShard: (index: number) => void
+  /** Leave the memory and go back to the city (abort, or finished). */
+  leaveDive: () => void
+}
 
-/** Keys used on the Phaser game registry to push React state into the running scene. */
-export const REGISTRY = { host: "host", records: "records", paused: "paused" } as const
+/** Keys used on the Phaser game registry to push React state into the running scenes. */
+export const REGISTRY = { host: "host", records: "records", restored: "restored", paused: "paused", dive: "dive" } as const

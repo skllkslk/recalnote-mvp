@@ -52,3 +52,55 @@ export function truncateTitle(title: string, max: number): string {
   const chars = [...title.trim()]
   return chars.length <= max ? chars.join("") : `${chars.slice(0, max - 1).join("")}…`
 }
+
+/** Small deterministic generator so the same seed always draws the same shards. */
+function seededRandom(seed: number) {
+  let state = (seed * 2654435761 + 1) >>> 0
+  return () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 0x100000000 }
+}
+
+/**
+ * Picks the records to revisit in a dive: long enough to be worth recalling, not yet restored, oldest first
+ * (the memories most likely to have faded), and spread across projects so a dive connects different work.
+ * `seed` re-rolls the choice among the oldest candidates.
+ */
+export function pickShards(records: GameRecord[], count: number, seed: number, restored: ReadonlySet<string>): GameRecord[] {
+  const substantial = records.filter(record => record.contentMarkdown.trim().length >= 80)
+  const oldestFirst = (substantial.length >= count ? substantial : records)
+    .map(record => ({ record, time: Date.parse(record.createdAt) || 0 }))
+    .sort((a, b) => a.time - b.time)
+    .map(entry => entry.record)
+  // Only unrestored records are shuffled; restored ones fill in when there are too few.
+  const fresh = oldestFirst.filter(record => !restored.has(record.id))
+  const stale = oldestFirst.filter(record => restored.has(record.id))
+  const pool = fresh.slice(0, Math.max(count * 4, 12))
+  for (const record of stale) if (pool.length < count) pool.push(record)
+  const random = seededRandom(seed)
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    const swap = pool[i]
+    pool[i] = pool[j]
+    pool[j] = swap
+  }
+  const chosen: GameRecord[] = []
+  const projects = new Set<string>()
+  for (const record of pool) {
+    if (chosen.length === count) break
+    const project = record.projectId
+    if (project && projects.has(project)) continue
+    if (project) projects.add(project)
+    chosen.push(record)
+  }
+  for (const record of pool) {
+    if (chosen.length === count) break
+    if (!chosen.includes(record)) chosen.push(record)
+  }
+  return chosen
+}
+
+/** 0 (dormant) to 1 (fully lit): how much of a terminal's first few records the player has restored. */
+export function litLevel(records: GameRecord[], restored: ReadonlySet<string>, goal = 3): number {
+  if (!records.length) return 0
+  const done = records.filter(record => restored.has(record.id)).length
+  return Math.min(1, done / Math.min(goal, records.length))
+}

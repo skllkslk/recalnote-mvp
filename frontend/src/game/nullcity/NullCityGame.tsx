@@ -1,24 +1,33 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type Phaser from "phaser"
 import { createNullCityGame } from "./createGame"
-import { REGISTRY, type GameRecord } from "./bridge"
+import { DiveOverlay } from "./DiveOverlay"
+import { DiveSession, RecallEntry, buildRecallEntry, newSession } from "./dive"
+import { REGISTRY, type DiveView, type GameRecord } from "./bridge"
 
 type Props = {
+  /** Records the city is built from (the player's own recall notes are excluded by the page). */
   records: GameRecord[]
+  /** Ids of records already restored in earlier dives. */
+  restoredIds: string[]
   /** Freeze the game while an overlay such as the record drawer is open. */
   paused: boolean
   onOpenRecord: (id: string) => void
+  onSaveRecall: (entry: RecallEntry) => Promise<void>
+  /** True while a dive is running, so the page can hide its own chrome. */
+  onFocusChange: (focus: boolean) => void
   onExit: () => void
   onOpenArchive: () => void
 }
 
-export default function NullCityGame({ records, paused, onOpenRecord, onExit, onOpenArchive }: Props) {
+export default function NullCityGame({ records, restoredIds, paused, onOpenRecord, onSaveRecall, onFocusChange, onExit, onOpenArchive }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Phaser.Game | null>(null)
-  const latest = useRef({ records, paused, onOpenRecord })
-  useEffect(() => { latest.current = { records, paused, onOpenRecord } })
+  const [session, setSession] = useState<DiveSession | null>(null)
+  const latest = useRef({ records, restoredIds, paused, onOpenRecord, onSaveRecall })
+  useEffect(() => { latest.current = { records, restoredIds, paused, onOpenRecord, onSaveRecall } })
 
   useEffect(() => {
     const stage = stageRef.current
@@ -29,8 +38,14 @@ export default function NullCityGame({ records, paused, onOpenRecord, onExit, on
     stage.appendChild(canvasHost)
     const game = createNullCityGame(canvasHost, {
       records: latest.current.records,
+      restored: latest.current.restoredIds,
       paused: latest.current.paused,
-      host: { openRecord: id => latest.current.onOpenRecord(id) },
+      host: {
+        openRecord: id => latest.current.onOpenRecord(id),
+        beginDive: (topic, shardIds) => setSession(newSession(topic, shardIds, Date.now())),
+        interactShard: index => setSession(prev => prev && prev.step === "idle" ? { ...prev, current: index, step: "recall" } : prev),
+        leaveDive: () => setSession(null),
+      },
     })
     gameRef.current = game
     return () => {
@@ -41,16 +56,73 @@ export default function NullCityGame({ records, paused, onOpenRecord, onExit, on
   }, [])
 
   useEffect(() => { gameRef.current?.registry.set(REGISTRY.records, records) }, [records])
-  useEffect(() => { gameRef.current?.registry.set(REGISTRY.paused, paused) }, [paused])
+  useEffect(() => { gameRef.current?.registry.set(REGISTRY.restored, restoredIds) }, [restoredIds])
+
+  // Mirror the session into the memory scene: which shards exist and which are restored.
+  const restoredKey = session?.restored.join(",") ?? ""
+  const shardKey = session?.shardIds.join("|") ?? ""
+  const topic = session?.topic
+  const startedAt = session?.startedAt
+  useEffect(() => {
+    const registry = gameRef.current?.registry
+    if (!registry) return
+    if (!topic || startedAt === undefined) { registry.set(REGISTRY.dive, null); return }
+    const flags = restoredKey.split(",").map(flag => flag === "true")
+    const view: DiveView = {
+      topic, startedAt,
+      shards: shardKey.split("|").map((id, index) => ({
+        id, title: latest.current.records.find(record => record.id === id)?.title ?? "(삭제된 기록)", restored: !!flags[index],
+      })),
+    }
+    registry.set(REGISTRY.dive, view)
+  }, [topic, startedAt, shardKey, restoredKey])
+
+  useEffect(() => { onFocusChange(session !== null) }, [session, onFocusChange])
+  useEffect(() => () => onFocusChange(false), [onFocusChange])
+
+  const overlayOpen = !!session && session.step !== "idle"
+  useEffect(() => { gameRef.current?.registry.set(REGISTRY.paused, paused || overlayOpen) }, [paused, overlayOpen])
+
+  const save = useCallback(async (finished: DiveSession) => {
+    setSession(prev => prev && { ...prev, step: "saving", error: undefined })
+    const entry = buildRecallEntry(finished, latest.current.records, Date.now())
+    try {
+      await latest.current.onSaveRecall(entry)
+      setSession(prev => prev && { ...prev, step: "summary", savedTitle: entry.title })
+    } catch (cause) {
+      setSession(prev => prev && { ...prev, step: "error", error: cause instanceof Error ? cause.message : "저장하지 못했습니다." })
+    }
+  }, [])
+
+  function submitShard() {
+    if (!session) return
+    const restored = session.restored.map((done, index) => done || index === session.current)
+    const next = { ...session, restored }
+    if (restored.every(Boolean)) { setSession(next); void save(next) }
+    else setSession({ ...next, step: "idle" })
+  }
+
+  function toggleFullscreen() {
+    const stage = stageRef.current
+    if (!stage) return
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void stage.requestFullscreen?.().catch(() => { /* Some browsers refuse; the windowed view still works. */ })
+  }
 
   return <section className="nullcity-shell" aria-label="Null City">
     <div className="nullcity-bar">
-      <div><p className="eyebrow">NULL CITY</p><strong>저장된 기록을 탐험하는 사이버 도시</strong></div>
-      <div className="title-actions">
-        <button type="button" className="button secondary" onClick={onOpenArchive}>게임 없이 기록 보기</button>
-        <button type="button" className="button secondary" onClick={onExit}>나가기</button>
-      </div>
+      <button type="button" className="button secondary" onClick={toggleFullscreen}>전체화면</button>
+      {!session && <button type="button" className="button secondary" onClick={onOpenArchive}>게임 없이 기록 보기</button>}
+      <button type="button" className="button secondary" onClick={session ? () => setSession(null) : onExit}>{session ? "다이브 중단" : "나가기"}</button>
     </div>
     <div ref={stageRef} className="nullcity-stage" role="application" aria-label="Null City 게임 화면. 방향키로 이동하고 Space로 점프하며 E로 상호작용합니다." />
+    {session && <DiveOverlay
+      session={session}
+      records={records}
+      onUpdate={change => setSession(prev => prev && change(prev))}
+      onSubmitShard={submitShard}
+      onRetrySave={() => void save(session)}
+      onLeave={() => setSession(null)}
+    />}
   </section>
 }

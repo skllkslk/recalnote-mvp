@@ -1,13 +1,18 @@
 import Phaser from "phaser"
-import { COLOR, FONT, GAME_H, GAME_W, GROUND_H, GROUND_TOP, INTERACT_RANGE, MAX_TERMINALS, PAGE_SIZE, PLAYER, WORLD_W } from "../config"
-import { GameRecord, NullCityHost, REGISTRY } from "../bridge"
-import { clamp, groupRecordsForTerminals, nearestInteractable, pageCount, terminalX, truncateTitle } from "../logic"
+import { COLOR, FONT, GAME_H, GAME_W, GROUND_H, GROUND_TOP, INTERACT_RANGE, MAX_TERMINALS, PAGE_SIZE, WORLD_W } from "../config"
+import { DiveView, GameRecord, NullCityHost, REGISTRY } from "../bridge"
+import { Backdrop } from "../backdrop"
+import { addRain, addScreenFx, glowAt, lowEffects, pulse } from "../fx"
+import { clamp, groupRecordsForTerminals, litLevel, nearestInteractable, pageCount, pickShards, terminalX, truncateTitle } from "../logic"
+import { bindPause } from "../pause"
+import { Hero } from "../player"
+
+const DIVE_SHARDS = 3
 
 type Spot = { x: number; range: number; label: string; open: () => void; objects: Phaser.GameObjects.GameObject[]; kind: "npc" | "terminal" }
 type PanelItem = { label: string; sub?: string; onSelect: () => void }
-type PanelModel = { title: string; subtitle?: string; body?: string; items?: PanelItem[]; emptyText?: string }
+type PanelModel = { title: string; subtitle?: string; body?: string; items?: PanelItem[]; emptyText?: string; index?: number }
 type Panel = { model: PanelModel; index: number; container: Phaser.GameObjects.Container; rows: Phaser.GameObjects.Rectangle[] }
-type Keys = Record<"left" | "right" | "up" | "down" | "use" | "enter" | "esc" | "q", Phaser.Input.Keyboard.Key>
 
 const PLATFORMS: [number, number][] = [
   [520, 410], [700, 340], [1500, 410], [1700, 330], [1900, 410], [2600, 400], [2800, 320], [3400, 410], [3600, 340],
@@ -17,30 +22,32 @@ const textStyle = (size: number, color = "#e6edff"): Phaser.Types.GameObjects.Te
 
 export class CityScene extends Phaser.Scene {
   private host!: NullCityHost
-  private player!: Phaser.Physics.Arcade.Sprite
-  private far!: Phaser.GameObjects.TileSprite
-  private mid!: Phaser.GameObjects.TileSprite
-  private keys!: Keys
-  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys
+  private hero!: Hero
+  private backdrop!: Backdrop
+  private calm = false
   private spots: Spot[] = []
   private prompt!: Phaser.GameObjects.Text
   private hud!: Phaser.GameObjects.Text
   private panel: Panel | null = null
-  private lastGrounded = 0
-  private lastJumpPress = -Infinity
 
   constructor() { super("City") }
 
+  private get keys() { return this.hero.keys }
+  private get cursors() { return this.hero.cursors }
+
   create() {
+    this.spots = []
+    this.panel = null
     this.host = this.registry.get(REGISTRY.host) as NullCityHost
     this.physics.world.setBounds(0, 0, WORLD_W, GAME_H)
 
-    this.add.image(0, 0, "nc-sky").setOrigin(0).setDisplaySize(GAME_W, GAME_H).setScrollFactor(0).setDepth(-30)
-    this.far = this.add.tileSprite(0, 0, GAME_W, GAME_H, "nc-far").setOrigin(0).setScrollFactor(0).setDepth(-20)
-    this.mid = this.add.tileSprite(0, 0, GAME_W, GAME_H, "nc-mid").setOrigin(0).setScrollFactor(0).setDepth(-10)
+    this.calm = lowEffects()
+    this.backdrop = new Backdrop(this, this.calm)
 
     const ground = this.add.tileSprite(WORLD_W / 2, GAME_H - GROUND_H / 2, WORLD_W, GROUND_H, "nc-ground")
     this.physics.add.existing(ground, true)
+    // Wet-street sheen: neon light pooled along the kerb, additive so it brightens the ground below.
+    this.add.tileSprite(WORLD_W / 2, GROUND_TOP + 5, WORLD_W, 10, "nc-wet").setBlendMode(Phaser.BlendModes.ADD).setDepth(2)
     const platforms = this.physics.add.staticGroup()
     for (const [x, y] of PLATFORMS) {
       const platform = platforms.create(x, y, "nc-platform") as Phaser.Physics.Arcade.Image
@@ -53,84 +60,63 @@ export class CityScene extends Phaser.Scene {
     this.addDecor()
     this.addNpc()
 
-    this.player = this.physics.add.sprite(140, GROUND_TOP - 40, "nc-player").setDepth(5)
-    this.player.setCollideWorldBounds(true)
-    this.player.body!.setSize(18, 32).setOffset(3, 4)
-    this.physics.add.collider(this.player, ground)
-    this.physics.add.collider(this.player, platforms)
+    this.hero = new Hero(this, 140, GROUND_TOP - 40)
+    this.physics.add.collider(this.hero.sprite, ground)
+    this.physics.add.collider(this.hero.sprite, platforms)
 
     const camera = this.cameras.main
     camera.setBounds(0, 0, WORLD_W, GAME_H)
-    camera.startFollow(this.player, true, 0.1, 0.1)
-
-    const keyboard = this.input.keyboard!
-    this.cursors = keyboard.createCursorKeys()
-    this.keys = keyboard.addKeys({ left: "A", right: "D", up: "W", down: "S", use: "E", enter: "ENTER", esc: "ESC", q: "Q" }) as Keys
+    camera.startFollow(this.hero.sprite, true, 0.1, 0.1)
 
     this.prompt = this.add.text(0, 0, "", textStyle(14, "#d9ff57")).setOrigin(0.5, 1).setDepth(20).setVisible(false)
     this.hud = this.add.text(16, 12, "", textStyle(14, "#5eead4")).setScrollFactor(0).setDepth(50)
     this.add.text(16, GAME_H - 28, "← → 이동 · ↑ / Space 점프 · E 상호작용", textStyle(12, "#8e9bb6")).setScrollFactor(0).setDepth(50)
 
+    addRain(this, this.calm)
+    addScreenFx(this, this.calm)
+
     this.layoutTerminals()
-    this.registry.events.on(`changedata-${REGISTRY.records}`, this.layoutTerminals, this)
-    this.registry.events.on(`changedata-${REGISTRY.paused}`, this.applyPaused, this)
+    for (const key of [REGISTRY.records, REGISTRY.restored]) this.registry.events.on(`changedata-${key}`, this.layoutTerminals, this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.registry.events.off(`changedata-${REGISTRY.records}`, this.layoutTerminals, this)
-      this.registry.events.off(`changedata-${REGISTRY.paused}`, this.applyPaused, this)
+      for (const key of [REGISTRY.records, REGISTRY.restored]) this.registry.events.off(`changedata-${key}`, this.layoutTerminals, this)
     })
-    if (this.registry.get(REGISTRY.paused)) this.applyPaused(this.registry, true)
+    bindPause(this)
   }
 
   update(time: number) {
-    const camera = this.cameras.main
-    this.far.tilePositionX = camera.scrollX * 0.12
-    this.mid.tilePositionX = camera.scrollX * 0.35
+    this.backdrop.update(this.cameras.main.scrollX)
+    this.hero.update(time, !!this.panel)
 
     if (this.panel) {
-      this.player.setVelocityX(0)
       this.updatePanel()
       return
     }
 
-    const { left, right, up, space } = this.cursors
-    const goLeft = left.isDown || this.keys.left.isDown
-    const goRight = right.isDown || this.keys.right.isDown
-    const direction = Number(goRight) - Number(goLeft)
-    this.player.setVelocityX(direction * PLAYER.speed)
-    if (direction) this.player.setFlipX(direction < 0)
-
-    const body = this.player.body as Phaser.Physics.Arcade.Body
-    if (body.blocked.down) this.lastGrounded = time
-    const JustDown = Phaser.Input.Keyboard.JustDown
-    if (JustDown(up) || JustDown(space) || JustDown(this.keys.up)) this.lastJumpPress = time
-    if (time - this.lastJumpPress <= PLAYER.bufferMs && time - this.lastGrounded <= PLAYER.coyoteMs) {
-      this.player.setVelocityY(-PLAYER.jump)
-      this.lastJumpPress = -Infinity
-      this.lastGrounded = -Infinity
-    }
-    const jumpHeld = up.isDown || space.isDown || this.keys.up.isDown
-    if (!jumpHeld && body.velocity.y < -PLAYER.jumpCut) this.player.setVelocityY(-PLAYER.jumpCut)
-
-    const spot = nearestInteractable(this.player.x, this.spots)
+    const spot = nearestInteractable(this.hero.x, this.spots)
     this.prompt.setVisible(!!spot)
     if (spot) {
       this.prompt.setText(`[E] ${spot.label}`).setPosition(spot.x, GROUND_TOP - 66)
-      if (JustDown(this.keys.use) || JustDown(this.keys.enter)) spot.open()
+      if (this.hero.pressedUse()) spot.open()
     }
   }
 
   private addDecor() {
     const sign = this.add.text(300, GROUND_TOP - 180, "NULL CITY", { ...textStyle(44, "#ff2a8a"), fontStyle: "bold" }).setOrigin(0.5).setDepth(-5)
     this.tweens.add({ targets: sign, alpha: 0.55, duration: 900, yoyo: true, repeat: -1, ease: "Stepped" })
+    glowAt(this, 300, GROUND_TOP - 180, COLOR.magenta, 4.5, 1.4, 0.5, -6)
     for (let x = 900; x < WORLD_W; x += 640) {
       this.add.rectangle(x, GROUND_TOP - 70, 6, 140, 0x1a2145).setDepth(-4)
-      const lamp = this.add.rectangle(x, GROUND_TOP - 144, 36, 6, x % 1280 ? COLOR.cyan : COLOR.magenta).setDepth(-4)
-      this.tweens.add({ targets: lamp, alpha: 0.6, duration: 1400 + (x % 5) * 200, yoyo: true, repeat: -1 })
+      const color = x % 1280 ? COLOR.cyan : COLOR.magenta
+      const lamp = this.add.rectangle(x, GROUND_TOP - 144, 36, 6, color).setDepth(-4)
+      pulse(this, lamp, 0.6, 1400 + (x % 5) * 200, this.calm)
+      glowAt(this, x, GROUND_TOP - 140, color, 1.6, 1.6, 0.35, -5)
+      glowAt(this, x, GROUND_TOP + 2, color, 3, 0.5, 0.4, 3) // light pool on the street
     }
   }
 
   private addNpc() {
     const npc = this.add.image(380, GROUND_TOP, "nc-npc").setOrigin(0.5, 1).setDepth(4)
+    glowAt(this, 380, GROUND_TOP - 4, COLOR.amber, 1.4, 0.4, 0.4, 3)
     this.spots.push({
       kind: "npc", x: npc.x, range: INTERACT_RANGE, label: "ECHO와 대화", objects: [npc],
       open: () => this.openPanel({ title: "ECHO", subtitle: "도시 안내 AI", body: NPC_LINES }),
@@ -145,42 +131,64 @@ export class CityScene extends Phaser.Scene {
       return false
     })
     const records = (this.registry.get(REGISTRY.records) ?? []) as GameRecord[]
+    const restored = new Set((this.registry.get(REGISTRY.restored) ?? []) as string[])
     const groups = groupRecordsForTerminals(records, MAX_TERMINALS)
     groups.forEach((group, index) => {
       const x = terminalX(index, groups.length, 760, WORLD_W - 360)
+      // Terminals start dormant (cool, dim) and warm to gold as the player restores their memories.
+      const lit = litLevel(group.records, restored)
+      const color = lit >= 1 ? 0xffd35a : lit > 0 ? 0x9ad8c0 : COLOR.cyan
       const terminal = this.add.image(x, GROUND_TOP, "nc-terminal").setOrigin(0.5, 1).setDepth(4)
-      const tag = this.add.text(x, GROUND_TOP - 58, `${group.label} · ${group.records.length}`, textStyle(13, "#5eead4")).setOrigin(0.5, 1).setDepth(4)
-      this.tweens.add({ targets: tag, alpha: 0.65, duration: 1100, yoyo: true, repeat: -1 })
+      if (lit > 0) terminal.setTint(color)
+      const status = !group.records.length ? "" : lit >= 1 ? "  ✓ 복구됨" : lit > 0 ? "  · 복구 중" : "  · 잠든 기억"
+      const tag = this.add.text(x, GROUND_TOP - 58, `${group.label} · ${group.records.length}${status}`, textStyle(13, lit >= 1 ? "#ffd35a" : lit > 0 ? "#9ad8c0" : "#5eead4")).setOrigin(0.5, 1).setDepth(4)
+      const halo = glowAt(this, x, GROUND_TOP - 28, color, 1.3 + lit * 0.5, 1.3 + lit * 0.5, 0.18 + lit * 0.5, 3)
+      const pool = glowAt(this, x, GROUND_TOP + 2, color, 2.2, 0.45, 0.2 + lit * 0.35, 3)
+      if (lit < 1) { pulse(this, tag, 0.65, 1100, this.calm); pulse(this, halo, 0.1, 1500, this.calm) }
+      const diveItem: PanelItem[] = group.records.length ? [{
+        label: "◈ 기억 다이브 — 이 주제의 기억 조각 3개를 복구",
+        sub: "FOCUS",
+        onSelect: () => this.previewDive(group.label, group.records, 0),
+      }] : []
       this.spots.push({
-        kind: "terminal", x, range: INTERACT_RANGE, label: `${group.label} 접속`, objects: [terminal, tag],
+        kind: "terminal", x, range: INTERACT_RANGE, label: `${group.label} 접속`, objects: [terminal, tag, halo, pool],
         open: () => this.openPanel({
           title: `ARCHIVE // ${group.label}`,
-          subtitle: `${group.records.length}개의 기록`,
+          subtitle: `${group.records.length}개의 기록 · 복구한 기억 ${group.records.filter(record => restored.has(record.id)).length}개`,
           emptyText: "저장된 기록이 없습니다.\n'내 경험'에서 기록을 추가하거나 가져와 보세요.",
-          items: group.records.map(record => ({
-            label: truncateTitle(record.title, 40),
+          items: [...diveItem, ...group.records.map(record => ({
+            label: `${restored.has(record.id) ? "✓ " : ""}${truncateTitle(record.title, 38)}`,
             sub: record.tracks?.slice(1).join(" · "),
             onSelect: () => this.host.openRecord(record.id),
-          })),
+          }))],
         }),
       })
     })
-    this.hud.setText(`NULL CITY  //  기록 ${records.length}건`)
+    this.hud.setText(`NULL CITY  //  기록 ${records.length}건  ·  복구한 기억 ${restored.size}건`)
   }
 
-  /** React asks the scene to freeze while an overlay (record drawer) is open. */
-  private applyPaused(_parent: unknown, paused: boolean) {
-    const keyboard = this.input.keyboard!
-    if (paused) {
-      keyboard.enabled = false
-      keyboard.disableGlobalCapture() // let the page's inputs receive Space and arrows again
-      this.scene.pause()
-    } else {
-      this.scene.resume()
-      keyboard.resetKeys()
-      keyboard.enableGlobalCapture()
-      keyboard.enabled = true
-    }
+  /** Shows the shards a dive on this topic would restore. The player can re-roll before committing. */
+  private previewDive(topic: string, records: GameRecord[], seed: number) {
+    const restored = new Set((this.registry.get(REGISTRY.restored) ?? []) as string[])
+    const shards = pickShards(records, DIVE_SHARDS, seed, restored)
+    this.openPanel({
+      title: `DEEP DIVE // ${topic}`,
+      subtitle: "원본은 다이브 안에서 기억을 먼저 떠올린 뒤에 열 수 있어요",
+      index: 0,
+      items: [
+        { label: "▶ 다이브 시작", sub: `${shards.length}개 조각 · 약 15분`, onSelect: () => this.startDive(topic, shards) },
+        { label: "↻ 다른 조각 뽑기", onSelect: () => this.previewDive(topic, records, seed + 1) },
+        ...shards.map(record => ({ label: `◇ ${truncateTitle(record.title, 36)}`, sub: record.createdAt.slice(0, 7), onSelect: () => undefined })),
+      ],
+    })
+  }
+
+  private startDive(topic: string, shards: GameRecord[]) {
+    const view: DiveView = { topic, startedAt: Date.now(), shards: shards.map(record => ({ id: record.id, title: record.title, restored: false })) }
+    this.registry.set(REGISTRY.dive, view)
+    this.closePanel()
+    this.host.beginDive(topic, shards.map(record => record.id))
+    this.scene.start("Memory")
   }
 
   private openPanel(model: PanelModel) {
@@ -196,7 +204,7 @@ export class CityScene extends Phaser.Scene {
     const close = this.add.text(x + 676, y + 16, "✕", textStyle(20, "#ff7ac8")).setOrigin(1, 0).setInteractive({ useHandCursor: true })
     close.on("pointerdown", () => this.closePanel())
     container.add(close)
-    this.panel = { model, index: 0, container, rows: [] }
+    this.panel = { model, index: model.index ?? 0, container, rows: [] }
     this.renderPanelBody()
   }
 
@@ -232,7 +240,7 @@ export class CityScene extends Phaser.Scene {
       if (item.sub) container.add(this.add.text(x + 664, rowY + 10, item.sub, textStyle(12, "#8e9bb6")).setOrigin(1, 0))
     })
     const total = pageCount(items.length, PAGE_SIZE)
-    container.add(this.add.text(x + 24, y + 350, `↑↓ 선택 · ←→ 페이지 · E/Enter 원본 열기 · Esc 닫기     ${page + 1} / ${total}`, textStyle(12, "#8e9bb6")))
+    container.add(this.add.text(x + 24, y + 350, `↑↓ 선택 · ←→ 페이지 · E/Enter 선택 · Esc 닫기     ${page + 1} / ${total}`, textStyle(12, "#8e9bb6")))
     this.paintRows()
   }
 
