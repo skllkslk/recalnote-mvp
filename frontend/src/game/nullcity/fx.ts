@@ -63,3 +63,13 @@ export function neonText(scene: Phaser.Scene, x: number, y: number, text: string
 }
 
 export const NEON_HEX = { cyan: "#22e8ff", magenta: "#ff2a8a", amber: "#ffb02e" } as const
+
+/** A dark edge around the screen for dim rooms. WebGL only; a failure leaves the scene as it is. */
+export function addVignette(scene: Phaser.Scene, radius: number, strength: number) {
+  if (scene.renderer.type !== Phaser.WEBGL) return
+  try {
+    scene.cameras.main.filters.external.addVignette(0.5, 0.5, radius, strength)
+  } catch (error) {
+    console.warn("Null City: vignette disabled", error)
+  }
+}

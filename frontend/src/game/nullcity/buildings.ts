@@ -49,7 +49,8 @@ function seeded(seed: number) {
  * noodle bars, a back-alley clinic and an arcade with neon signs, shipping containers, vending machines, a
  * subway entrance, and steam venting from manholes. Pure scenery: nothing here collides or interacts.
  */
-export function addStreetBuildings(scene: Phaser.Scene, calm: boolean) {
+export function addStreetBuildings(scene: Phaser.Scene, calm: boolean): { barDoorX: number | null } {
+  let barDoorX: number | null = null
   const rand = seeded(5)
   const pattern: Piece[] = [
     towerAt(0), shopAt(0), towerAt(1), shopAt(1), { kind: "container" }, towerAt(2), shopAt(2), { kind: "subway" },
@@ -74,6 +75,13 @@ export function addStreetBuildings(scene: Phaser.Scene, calm: boolean) {
         const text = neonText(scene, cx, roofY - 58, tower.billboard[0], 20, tower.billboard[1]).setDepth(DEPTH + 0.3)
         glowAt(scene, cx, roofY - 58, Phaser.Display.Color.HexStringToColor(tower.billboard[1]).color, 3.2, 1.1, 0.4, DEPTH + 0.1)
         if (!calm) scene.tweens.add({ targets: text, alpha: 0.5, duration: 90, yoyo: true, repeat: -1, repeatDelay: 1800 + Math.floor(rand() * 2400), hold: 60 })
+      }
+      if (tower.key === "nc-tower-3" && barDoorX === null) {
+        // the VOID BAR door, set into the lobby of the tower that carries the bar's rooftop sign
+        barDoorX = cx
+        scene.add.image(cx, GROUND_TOP, "nc-bar-door").setOrigin(0.5, 1).setDepth(DEPTH + 0.7)
+        glowAt(scene, cx, GROUND_TOP - 46, 0xffb060, 1.8, 2.4, 0.4, DEPTH + 0.6)
+        neonText(scene, cx, GROUND_TOP - 96, "BAR", 16, "#ffb060").setDepth(DEPTH + 0.8)
       }
       x += tower.w + gap
     } else if (piece.kind === "shop") {
@@ -117,4 +125,5 @@ export function addStreetBuildings(scene: Phaser.Scene, calm: boolean) {
       frequency: calm ? 520 : 170,
     }).setDepth(-2)
   }
+  return { barDoorX }
 }

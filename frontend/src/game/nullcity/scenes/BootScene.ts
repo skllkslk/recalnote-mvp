@@ -1,5 +1,7 @@
 import Phaser from "phaser"
 import { COLOR, GAME_H } from "../config"
+import { bakeBarTextures } from "../barTextures"
+import { bakeWomanTextures } from "../woman"
 import { drawRogue, NPC_PALETTE, PLAYER_PALETTE, ROGUE_H, ROGUE_POSES, ROGUE_W } from "../rogue"
 
 type Draw = (g: Phaser.GameObjects.Graphics) => void
@@ -41,6 +43,8 @@ export class BootScene extends Phaser.Scene {
     this.bakeIncubator()
     this.bakePcCafe()
     this.bakeStreet()
+    bakeBarTextures(this)
+    bakeWomanTextures(this)
     this.scene.start("City")
   }
 

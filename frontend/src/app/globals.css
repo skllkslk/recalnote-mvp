@@ -721,3 +721,28 @@ html { scrollbar-gutter:stable; }
 .dive-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; }
 .dive-actions small { margin-right:auto; color:#8e9bb6; }
 @media (max-width:700px) { .dive-compare { grid-template-columns:1fr; } .dive-compare pre { max-height:24dvh; } }
+
+/* Null City: the bartender interview */
+.interview-card { border-color:#ffb060; background:#1a0e08; box-shadow:0 0 0 3px #0e0805,0 0 28px #ffb06044; color:#fff1d8; }
+.interview-card h2 { color:#ffd890; }
+.interview-card h3 { color:#ffb060; }
+.interview-card .dive-eyebrow { color:#ffb060; }
+.interview-card textarea,.interview-search { background:#0e0805; border:1px solid #6a4428; color:#fff1d8; }
+.interview-search { width:100%; padding:10px 12px; font:inherit; font-size:14px; }
+.interview-search:focus-visible,.interview-card textarea:focus-visible { outline:2px solid #ffb060; }
+.boss-line { color:#ffd890; font-style:italic; }
+.boss-bubble { padding:12px 14px; border-radius:12px 12px 12px 2px; background:#fff1d8; color:#3a2012; font-size:15px; line-height:1.7; }
+.interview-list { margin:0; padding:0; list-style:none; display:grid; gap:4px; max-height:32dvh; overflow:auto; }
+.interview-pick { display:grid; width:100%; gap:2px; padding:8px 10px; border:1px solid #4a2c18; background:#24140c; color:#fff1d8; text-align:left; cursor:pointer; }
+.interview-pick:hover,.interview-pick:focus-visible { border-color:#ffb060; outline:none; }
+.interview-pick.on { border-color:#ffd890; background:#4a2c18; }
+.interview-pick small { color:#b89878; font-size:11px; }
+.fit { color:#ffd23a; }
+.interview-chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; min-height:28px; }
+.chip { padding:4px 10px; border:1px solid #ffb060; border-radius:99px; background:#2a1a10; color:#ffd890; font-size:12px; cursor:pointer; }
+.flag-list { margin:0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:6px; }
+.flag-list li { padding:3px 9px; border-radius:99px; font-size:12px; }
+.flag-list .ok { background:#1d3a24; color:#9aff9a; }
+.flag-list .miss { background:#3a2a14; color:#ffc870; }
+.interview-recap { margin:0; padding:0; list-style:none; display:grid; gap:8px; font-size:13px; }
+.interview-recap small { color:#b89878; }

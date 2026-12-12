@@ -26,7 +26,13 @@ export type NullCityHost = {
   interactShard: (index: number) => void
   /** Leave the memory and go back to the city (abort, or finished). */
   leaveDive: () => void
+  /** The player walked into the bar; React hides the page chrome. */
+  enterBar: () => void
+  /** The player sat down at the counter: open the interview with the bartender. */
+  openInterview: () => void
+  /** The player left the bar for the street. */
+  leaveBar: () => void
 }
 
 /** Keys used on the Phaser game registry to push React state into the running scenes. */
-export const REGISTRY = { host: "host", records: "records", restored: "restored", paused: "paused", dive: "dive" } as const
+export const REGISTRY = { host: "host", records: "records", restored: "restored", paused: "paused", dive: "dive", cityReturnX: "cityReturnX" } as const

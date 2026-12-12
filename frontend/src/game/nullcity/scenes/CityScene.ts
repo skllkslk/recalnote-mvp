@@ -12,10 +12,13 @@ import { Hero } from "../player"
 const DIVE_SHARDS = 3
 
 /** `top` is the y of the floor the spot stands on; terminals on upper floors can only be used from up there. */
-type Spot = { x: number; range: number; label: string; open: () => void; objects: Phaser.GameObjects.GameObject[]; kind: "npc" | "terminal"; top?: number }
+type Spot = { x: number; range: number; label: string; open: () => void; objects: Phaser.GameObjects.GameObject[]; kind: "npc" | "terminal" | "bar"; top?: number }
 type PanelItem = { label: string; sub?: string; onSelect: () => void }
 type PanelModel = { title: string; subtitle?: string; body?: string; items?: PanelItem[]; emptyText?: string; index?: number }
 type Panel = { model: PanelModel; index: number; container: Phaser.GameObjects.Container; rows: Phaser.GameObjects.Rectangle[] }
+
+const BAR_LABEL = "VOID BAR 입장"
+const NOVA_LINES = "안녕, 나는 노바야!\n거리 한가운데 VOID BAR에 가면 마스터가 면접 연습을 도와줘.\n네 기록에서 질문을 골라서, 한 잔 하듯이 편하게 물어봐 줄 거야.\n\n간판에 'BAR'라고 적힌 나무 문 앞에서 E를 눌러 봐."
 
 /** Terminal floors cycle through these heights above the street, so the archive is climbed rather than walked. */
 const TERMINAL_LEVELS = [130, 200, 160, 240, 190, 250]
@@ -46,7 +49,7 @@ export class CityScene extends Phaser.Scene {
 
     this.calm = lowEffects()
     this.backdrop = new Backdrop(this, this.calm)
-    addStreetBuildings(this, this.calm)
+    const { barDoorX } = addStreetBuildings(this, this.calm)
 
     const ground = this.add.tileSprite(WORLD_W / 2, GAME_H - GROUND_H / 2, WORLD_W, GROUND_H, "nc-ground")
     this.physics.add.existing(ground, true)
@@ -58,8 +61,12 @@ export class CityScene extends Phaser.Scene {
 
     this.addDecor()
     this.addNpc()
+    if (barDoorX !== null) this.addBarSpot(barDoorX)
 
-    this.hero = new Hero(this, 140, GROUND_TOP - 70)
+    // coming back from the bar, stand at its door rather than at the start of the street
+    const returnX = this.registry.get(REGISTRY.cityReturnX) as number | null | undefined
+    this.registry.set(REGISTRY.cityReturnX, null)
+    this.hero = new Hero(this, returnX ?? 140, GROUND_TOP - 70)
     this.physics.add.collider(this.hero.sprite, ground)
     this.physics.add.collider(this.hero.sprite, platforms)
     this.physics.add.collider(this.hero.sprite, this.climb)
@@ -122,6 +129,15 @@ export class CityScene extends Phaser.Scene {
     this.spots.push({
       kind: "npc", x: npc.x, range: INTERACT_RANGE, label: "ECHO와 대화", objects: [npc],
       open: () => this.openPanel({ title: "ECHO", subtitle: "도시 안내 AI", body: NPC_LINES }),
+    })
+
+    // NOVA stands beside ECHO, facing him, and points visitors to the bar.
+    const nova = this.add.sprite(452, GROUND_TOP, "nc-woman-0").setOrigin(0.5, 1).setDepth(4).setFlipX(true)
+    nova.anims.play("nc-woman-idle", true)
+    glowAt(this, 452, GROUND_TOP - 4, COLOR.magenta, 1.2, 0.4, 0.3, 3)
+    this.spots.push({
+      kind: "npc", x: nova.x, range: 56, label: "NOVA와 대화", objects: [nova],
+      open: () => this.openPanel({ title: "NOVA", subtitle: "거리 안내원", body: NOVA_LINES }),
     })
   }
 
@@ -193,6 +209,17 @@ export class CityScene extends Phaser.Scene {
         { label: "↻ 다른 조각 뽑기", onSelect: () => this.previewDive(topic, records, seed + 1) },
         ...shards.map(record => ({ label: `◇ ${truncateTitle(record.title, 36)}`, sub: record.createdAt.slice(0, 7), onSelect: () => undefined })),
       ],
+    })
+  }
+
+  private addBarSpot(x: number) {
+    this.spots.push({
+      kind: "bar", x, range: INTERACT_RANGE, label: BAR_LABEL, objects: [],
+      open: () => {
+        this.registry.set(REGISTRY.cityReturnX, x)
+        this.host.enterBar()
+        this.scene.start("Bar")
+      },
     })
   }
 

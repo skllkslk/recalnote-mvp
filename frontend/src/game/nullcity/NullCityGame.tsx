@@ -5,11 +5,15 @@ import type Phaser from "phaser"
 import { createNullCityGame, destroyNullCityGame } from "./createGame"
 import { DiveOverlay } from "./DiveOverlay"
 import { DiveSession, RecallEntry, buildRecallEntry, newSession } from "./dive"
+import { InterviewOverlay } from "./InterviewOverlay"
+import { InterviewProfile, InterviewState, buildInterviewEntry, newInterview } from "./interview"
 import { REGISTRY, type DiveView, type GameRecord } from "./bridge"
 
 type Props = {
-  /** Records the city is built from (the player's own recall notes are excluded by the page). */
+  /** Records the city is built from (the player's own recall and interview notes are excluded by the page). */
   records: GameRecord[]
+  /** Who the bartender is talking to: name, job and goal decide which records he suggests. */
+  profile: InterviewProfile
   /** Ids of records already restored in earlier dives. */
   restoredIds: string[]
   /** Freeze the game while an overlay such as the record drawer is open. */
@@ -22,12 +26,14 @@ type Props = {
   onOpenArchive: () => void
 }
 
-export default function NullCityGame({ records, restoredIds, paused, onOpenRecord, onSaveRecall, onFocusChange, onExit, onOpenArchive }: Props) {
+export default function NullCityGame({ records, profile, restoredIds, paused, onOpenRecord, onSaveRecall, onFocusChange, onExit, onOpenArchive }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Phaser.Game | null>(null)
   const [session, setSession] = useState<DiveSession | null>(null)
-  const latest = useRef({ records, restoredIds, paused, onOpenRecord, onSaveRecall })
-  useEffect(() => { latest.current = { records, restoredIds, paused, onOpenRecord, onSaveRecall } })
+  const [interview, setInterview] = useState<InterviewState | null>(null)
+  const [inBar, setInBar] = useState(false)
+  const latest = useRef({ records, profile, restoredIds, paused, onOpenRecord, onSaveRecall })
+  useEffect(() => { latest.current = { records, profile, restoredIds, paused, onOpenRecord, onSaveRecall } })
 
   useEffect(() => {
     const stage = stageRef.current
@@ -45,6 +51,9 @@ export default function NullCityGame({ records, restoredIds, paused, onOpenRecor
         beginDive: (topic, shardIds) => setSession(newSession(topic, shardIds, Date.now())),
         interactShard: index => setSession(prev => prev && prev.step === "idle" ? { ...prev, current: index, step: "recall" } : prev),
         leaveDive: () => setSession(null),
+        enterBar: () => setInBar(true),
+        openInterview: () => setInterview(prev => prev ?? newInterview(Date.now())),
+        leaveBar: () => { setInBar(false); setInterview(null) },
       },
     })
     gameRef.current = game
@@ -77,10 +86,10 @@ export default function NullCityGame({ records, restoredIds, paused, onOpenRecor
     registry.set(REGISTRY.dive, view)
   }, [topic, startedAt, shardKey, restoredKey])
 
-  useEffect(() => { onFocusChange(session !== null) }, [session, onFocusChange])
+  useEffect(() => { onFocusChange(session !== null || inBar) }, [session, inBar, onFocusChange])
   useEffect(() => () => onFocusChange(false), [onFocusChange])
 
-  const overlayOpen = !!session && session.step !== "idle"
+  const overlayOpen = (!!session && session.step !== "idle") || interview !== null
   useEffect(() => { gameRef.current?.registry.set(REGISTRY.paused, paused || overlayOpen) }, [paused, overlayOpen])
 
   const save = useCallback(async (finished: DiveSession) => {
@@ -91,6 +100,17 @@ export default function NullCityGame({ records, restoredIds, paused, onOpenRecor
       setSession(prev => prev && { ...prev, step: "summary", savedTitle: entry.title })
     } catch (cause) {
       setSession(prev => prev && { ...prev, step: "error", error: cause instanceof Error ? cause.message : "저장하지 못했습니다." })
+    }
+  }, [])
+
+  const saveInterview = useCallback(async (finished: InterviewState) => {
+    setInterview(prev => prev && { ...prev, step: "saving", error: undefined })
+    const entry = buildInterviewEntry(finished, latest.current.records, latest.current.profile, Date.now())
+    try {
+      await latest.current.onSaveRecall(entry)
+      setInterview(prev => prev && { ...prev, step: "summary", savedTitle: entry.title })
+    } catch (cause) {
+      setInterview(prev => prev && { ...prev, step: "error", error: cause instanceof Error ? cause.message : "저장하지 못했습니다." })
     }
   }, [])
 
@@ -123,6 +143,14 @@ export default function NullCityGame({ records, restoredIds, paused, onOpenRecor
       onSubmitShard={submitShard}
       onRetrySave={() => void save(session)}
       onLeave={() => setSession(null)}
+    />}
+    {interview && <InterviewOverlay
+      state={interview}
+      records={records}
+      profile={profile}
+      onUpdate={change => setInterview(prev => prev && change(prev))}
+      onSave={() => void saveInterview(interview)}
+      onClose={() => setInterview(null)}
     />}
   </section>
 }
