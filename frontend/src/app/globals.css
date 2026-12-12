@@ -681,3 +681,12 @@
 html { scrollbar-gutter:stable; }
 .source-coverage { margin: 16px 0; padding: 14px; border: 1px solid #485574; }
 .source-coverage > div { margin-top: 8px; }
+
+/* Null City (Phaser) */
+.nullcity-page { width:min(1240px,100%); margin:0 auto; padding:14px 16px 150px; }
+.nullcity-shell { display:grid; gap:10px; }
+.nullcity-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+.nullcity-bar strong { color:#e6edff; font-size:13px; }
+.nullcity-stage { height:clamp(260px, calc(100dvh - 66px - 64px - 160px), 760px); border:2px solid #34415f; background:#050510; box-shadow:0 0 0 3px #070b16; overflow:hidden; }
+.nullcity-canvas { width:100%; height:100%; }
+.nullcity-loading { padding:48px 0; text-align:center; color:#8e9bb6; }

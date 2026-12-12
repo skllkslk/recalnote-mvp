@@ -1,10 +1,17 @@
 "use client"
 
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import { makeBusinessProjects } from "./memory-world-model"
 import { KnowledgeMap } from "./knowledge-map"
 
-type Page = "home" | "archive" | "import" | "search" | "quests" | "world" | "studio" | "learning" | "profile" | "agent"
+// Phaser touches `window` on import, so the game is client-only and loaded as its own chunk.
+const NullCityGame = dynamic(() => import("@/game/nullcity/NullCityGame"), {
+  ssr: false,
+  loading: () => <p className="nullcity-loading" role="status">Null City 접속 중…</p>,
+})
+
+type Page = "home" | "archive" | "import" | "search" | "quests" | "world" | "studio" | "learning" | "profile" | "agent" | "nullcity"
 type RecordItem = { id: string; title: string; contentMarkdown: string; tags?: string[]; tracks?: string[]; projectId?: string; projectName?: string; sourceType?: string; sourcePath?: string; sourcePageId?: string; version: number; createdAt: string }
 type NotionImportResult = { totalPages: number; imported: number; duplicates: number; csvFiles: number; attachmentFiles: number; emptyPages: number }
 type Epic = { id: string; title: string; completionCriteria: string; useCase?: "CAREER" | "LEARNING" }
@@ -25,6 +32,7 @@ const nav: { id: Page; label: string; icon: string }[] = [
   { id: "agent", label: "NPC 대화", icon: "✦" },
   { id: "quests", label: "결과물", icon: "◇" },
   { id: "archive", label: "내 경험", icon: "▤" },
+  { id: "nullcity", label: "Null City", icon: "▣" },
 ]
 
 async function csrfHeaders(): Promise<Record<string, string>> {
@@ -583,6 +591,7 @@ export default function App() {
         <section className="learning-saved-section"><div className="learning-section-heading"><div><p className="eyebrow">YOUR NOTES</p><h2>저장한 학습 노트</h2></div><span>{learningNotes.length}개</span></div>{learningNotes.length ? <div className="learning-saved-list">{learningNotes.map(note => <button className="learning-saved-row" key={note.id} onClick={() => setSelectedRecord(note)}><span>✎</span><strong>{note.title}</strong><small>{dateLabel(note.createdAt)}</small><i>열기 →</i></button>)}</div> : <p className="learning-empty-copy">아직 학습 노트가 없습니다. 위 주제 중 하나를 골라 첫 노트를 만들어 보세요.</p>}</section>
       </main>}
 
+      {page === "nullcity" && <main className="nullcity-page"><NullCityGame records={records} paused={!!selectedRecord || recordEditor} onOpenRecord={id => { const record = records.find(item => item.id === id); if (record) setSelectedRecord(record) }} onExit={() => setPage("home")} onOpenArchive={() => setPage("archive")} /></main>}
       {page === "world" && <main className="page inner-page world-map-page">
         <div className="page-title"><div><p className="eyebrow">EXPLORE YOUR KNOWLEDGE</p><h1>기억의 세계</h1><p>기록과 퀘스트가 연결되며 나만의 지식 지도가 밝혀집니다.</p></div><button className="button secondary" onClick={openImport}>기록 가져오기</button></div>
         <KnowledgeMap records={experienceRecords} quests={quests} projects={worldProjects} onOpenRecord={id => { const record = records.find(item => item.id === id); if (record) setSelectedRecord(record) }} onOpenQuests={() => setPage("quests")} onImport={openImport} />
