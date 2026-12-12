@@ -26,7 +26,7 @@ export function addRain(scene: Phaser.Scene, calm: boolean) {
     speed: { min: 620, max: 760 },
     lifespan: 900,
     rotate: 11,
-    alpha: { start: 0.55, end: 0.15 },
+    alpha: { start: 0.4, end: 0.1 },
     frequency: calm ? 22 : 9,
     blendMode: "ADD",
   })
@@ -51,8 +51,8 @@ export function addScreenFx(scene: Phaser.Scene, calm: boolean) {
   if (scene.renderer.type !== Phaser.WEBGL) return
   try {
     const camera = scene.cameras.main
-    if (!calm) Phaser.Actions.AddEffectBloom(camera, { threshold: 0.6, blurRadius: 4 })
-    camera.filters.external.addVignette(0.5, 0.5, 0.75, 0.35)
+    if (!calm) Phaser.Actions.AddEffectBloom(camera, { threshold: 0.85, blurRadius: 2, blendAmount: 0.45 })
+    camera.filters.external.addVignette(0.5, 0.5, 0.8, 0.28)
   } catch (error) {
     console.warn("Null City: screen effects disabled", error)
   }

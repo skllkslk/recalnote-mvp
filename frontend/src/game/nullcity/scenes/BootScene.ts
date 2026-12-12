@@ -1,5 +1,6 @@
 import Phaser from "phaser"
 import { COLOR, GAME_H } from "../config"
+import { drawRogue, NPC_PALETTE, PLAYER_PALETTE, ROGUE_H, ROGUE_POSES, ROGUE_W } from "../rogue"
 
 type Draw = (g: Phaser.GameObjects.Graphics) => void
 
@@ -24,20 +25,6 @@ function bake(scene: Phaser.Scene, key: string, width: number, height: number, d
 }
 
 const S = 2 // one art pixel is 2x2 texture pixels
-type Palette = { hair: number; skin: number; visor: number; jacket: number; trim: number; legs: number }
-
-function drawHumanoid(g: Phaser.GameObjects.Graphics, p: Palette) {
-  const r = (x: number, y: number, w: number, h: number, color: number) => { g.fillStyle(color, 1); g.fillRect(x * S, y * S, w * S, h * S) }
-  r(3, 0, 6, 2, p.hair); r(2, 1, 1, 3, p.hair); r(9, 1, 1, 3, p.hair)
-  r(3, 2, 6, 4, p.skin)
-  r(3, 3, 6, 2, p.visor)
-  r(2, 6, 8, 5, p.jacket); r(5, 6, 2, 5, p.trim)
-  r(1, 7, 1, 4, p.jacket); r(10, 7, 1, 4, p.jacket); r(1, 11, 1, 1, p.skin); r(10, 11, 1, 1, p.skin)
-  r(2, 11, 8, 1, p.trim)
-  r(3, 12, 2, 4, p.legs); r(7, 12, 2, 4, p.legs)
-  r(3, 16, 2, 2, p.trim); r(7, 16, 2, 2, p.trim)
-}
-
 export class BootScene extends Phaser.Scene {
   constructor() { super("Boot") }
 
@@ -114,12 +101,14 @@ export class BootScene extends Phaser.Scene {
   }
 
   private bakeActors() {
-    bake(this, "nc-player", 12 * S, 18 * S, g => drawHumanoid(g, {
-      hair: 0x2b1055, skin: 0xe0b090, visor: COLOR.cyan, jacket: 0x1a1f3d, trim: COLOR.magenta, legs: 0x0f1226,
-    }))
-    bake(this, "nc-npc", 12 * S, 18 * S, g => drawHumanoid(g, {
-      hair: 0xdde3ff, skin: 0xd8a888, visor: COLOR.magenta, jacket: COLOR.amber, trim: COLOR.cyan, legs: 0x241a0d,
-    }))
+    for (const [name, pose] of Object.entries(ROGUE_POSES)) {
+      bake(this, `nc-player-${name}`, ROGUE_W, ROGUE_H, g => drawRogue(g, PLAYER_PALETTE, pose))
+    }
+    bake(this, "nc-npc", ROGUE_W, ROGUE_H, g => drawRogue(g, NPC_PALETTE, ROGUE_POSES.idle0))
+    const frame = (name: string) => ({ key: `nc-player-${name}` })
+    this.anims.create({ key: "nc-idle", frames: [frame("idle0"), frame("idle1")], frameRate: 2, repeat: -1 })
+    this.anims.create({ key: "nc-run", frames: ["run0", "run1", "run2", "run3"].map(frame), frameRate: 12, repeat: -1 })
+    this.anims.create({ key: "nc-jump", frames: [frame("jump")], frameRate: 1 })
   }
 
   private bakeAtmosphere() {
@@ -130,7 +119,7 @@ export class BootScene extends Phaser.Scene {
     }, true)
     // Fog: transparent at the top, dense at the bottom.
     bake(this, "nc-fog", 4, 180, g => {
-      for (let y = 0; y < 180; y++) { g.fillStyle(0xffffff, Math.pow(y / 179, 1.6) * 0.8); g.fillRect(0, y, 4, 1) }
+      for (let y = 0; y < 180; y++) { g.fillStyle(0xffffff, Math.pow(y / 179, 1.8) * 0.5); g.fillRect(0, y, 4, 1) }
     }, true)
     bake(this, "nc-drop", 2, 14, g => { g.fillStyle(0xbfeaff, 1); g.fillRect(0, 0, 2, 14) }, true)
     bake(this, "nc-dot", 3, 3, g => { g.fillStyle(0xbfeaff, 1); g.fillRect(0, 0, 3, 3) })

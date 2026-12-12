@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import type Phaser from "phaser"
-import { createNullCityGame } from "./createGame"
+import { createNullCityGame, destroyNullCityGame } from "./createGame"
 import { DiveOverlay } from "./DiveOverlay"
 import { DiveSession, RecallEntry, buildRecallEntry, newSession } from "./dive"
 import { REGISTRY, type DiveView, type GameRecord } from "./bridge"
@@ -50,7 +50,7 @@ export default function NullCityGame({ records, restoredIds, paused, onOpenRecor
     gameRef.current = game
     return () => {
       gameRef.current = null
-      game.destroy(true)
+      destroyNullCityGame(game)
       canvasHost.remove()
     }
   }, [])

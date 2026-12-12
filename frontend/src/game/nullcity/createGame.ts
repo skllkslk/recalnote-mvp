@@ -28,3 +28,26 @@ export function createNullCityGame(parent: HTMLElement, initial: { records: Game
     },
   })
 }
+
+/**
+ * Tears the game down. Phaser destroys scenes first and releases the window key listeners last, on the next
+ * frame, so one failure in between would leave the page with captured keys (A, D, W, S, E, Q, Space, Enter,
+ * Esc and the arrows would stop working in every input). Release the keyboard immediately instead.
+ */
+export function destroyNullCityGame(game: Phaser.Game) {
+  try {
+    const keyboard = game.input?.keyboard
+    keyboard?.stopListeners()
+    keyboard?.clearCaptures()
+  } catch (error) {
+    console.warn("Null City: could not release the keyboard", error)
+  }
+  try {
+    game.destroy(true)
+  } catch (error) {
+    console.warn("Null City: game destroy failed", error)
+  }
+  window.setTimeout(() => {
+    if ((game as unknown as { pendingDestroy?: boolean }).pendingDestroy) console.warn("Null City: the game did not finish destroying")
+  }, 1500)
+}

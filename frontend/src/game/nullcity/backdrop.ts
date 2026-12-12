@@ -17,13 +17,12 @@ export class Backdrop {
     const add = scene.add
     add.image(0, 0, "nc-sky").setOrigin(0).setDisplaySize(GAME_W, GAME_H).setScrollFactor(0).setDepth(-30)
     this.far2 = add.tileSprite(0, 0, GAME_W, GAME_H, "nc-far2").setOrigin(0).setScrollFactor(0).setDepth(-28)
-    this.fog(0x7a2a8a, 0.45, -27)
+    this.fog(0x7a2a8a, 0.2, -27)
     this.traffic(calm)
     this.far = add.tileSprite(0, 0, GAME_W, GAME_H, "nc-far").setOrigin(0).setScrollFactor(0).setDepth(-20)
-    this.fog(0xc0307e, 0.5, -19)
+    this.fog(0xc0307e, 0.2, -19)
     this.mid = add.tileSprite(0, 0, GAME_W, GAME_H, "nc-mid").setOrigin(0).setScrollFactor(0).setDepth(-10)
     this.billboards(calm)
-    this.fog(0x1f9fc0, 0.28, -8)
     this.beaconLights(calm)
   }
 

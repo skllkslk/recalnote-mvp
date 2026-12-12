@@ -60,7 +60,7 @@ export class CityScene extends Phaser.Scene {
     this.addDecor()
     this.addNpc()
 
-    this.hero = new Hero(this, 140, GROUND_TOP - 40)
+    this.hero = new Hero(this, 140, GROUND_TOP - 70)
     this.physics.add.collider(this.hero.sprite, ground)
     this.physics.add.collider(this.hero.sprite, platforms)
 
@@ -95,7 +95,7 @@ export class CityScene extends Phaser.Scene {
     const spot = nearestInteractable(this.hero.x, this.spots)
     this.prompt.setVisible(!!spot)
     if (spot) {
-      this.prompt.setText(`[E] ${spot.label}`).setPosition(spot.x, GROUND_TOP - 66)
+      this.prompt.setText(`[E] ${spot.label}`).setPosition(spot.x, GROUND_TOP - 112)
       if (this.hero.pressedUse()) spot.open()
     }
   }
@@ -138,11 +138,11 @@ export class CityScene extends Phaser.Scene {
       // Terminals start dormant (cool, dim) and warm to gold as the player restores their memories.
       const lit = litLevel(group.records, restored)
       const color = lit >= 1 ? 0xffd35a : lit > 0 ? 0x9ad8c0 : COLOR.cyan
-      const terminal = this.add.image(x, GROUND_TOP, "nc-terminal").setOrigin(0.5, 1).setDepth(4)
+      const terminal = this.add.image(x, GROUND_TOP, "nc-terminal").setOrigin(0.5, 1).setScale(1.5).setDepth(4)
       if (lit > 0) terminal.setTint(color)
       const status = !group.records.length ? "" : lit >= 1 ? "  ✓ 복구됨" : lit > 0 ? "  · 복구 중" : "  · 잠든 기억"
-      const tag = this.add.text(x, GROUND_TOP - 58, `${group.label} · ${group.records.length}${status}`, textStyle(13, lit >= 1 ? "#ffd35a" : lit > 0 ? "#9ad8c0" : "#5eead4")).setOrigin(0.5, 1).setDepth(4)
-      const halo = glowAt(this, x, GROUND_TOP - 28, color, 1.3 + lit * 0.5, 1.3 + lit * 0.5, 0.18 + lit * 0.5, 3)
+      const tag = this.add.text(x, GROUND_TOP - 70, `${group.label} · ${group.records.length}${status}`, textStyle(13, lit >= 1 ? "#ffd35a" : lit > 0 ? "#9ad8c0" : "#5eead4")).setOrigin(0.5, 1).setDepth(4)
+      const halo = glowAt(this, x, GROUND_TOP - 34, color, 1.3 + lit * 0.5, 1.3 + lit * 0.5, 0.18 + lit * 0.5, 3)
       const pool = glowAt(this, x, GROUND_TOP + 2, color, 2.2, 0.45, 0.2 + lit * 0.35, 3)
       if (lit < 1) { pulse(this, tag, 0.65, 1100, this.calm); pulse(this, halo, 0.1, 1500, this.calm) }
       const diveItem: PanelItem[] = group.records.length ? [{

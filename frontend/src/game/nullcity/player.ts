@@ -12,9 +12,9 @@ export class Hero {
   private lastJumpPress = -Infinity
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
-    this.sprite = scene.physics.add.sprite(x, y, "nc-player").setDepth(5)
+    this.sprite = scene.physics.add.sprite(x, y, "nc-player-idle0").setDepth(5)
     this.sprite.setCollideWorldBounds(true)
-    this.sprite.body!.setSize(18, 32).setOffset(3, 4)
+    this.sprite.body!.setSize(22, 50).setOffset(13, 16)
     const keyboard = scene.input.keyboard!
     this.cursors = keyboard.createCursorKeys()
     this.keys = keyboard.addKeys({ left: "A", right: "D", up: "W", down: "S", use: "E", enter: "ENTER", esc: "ESC", q: "Q" }) as Keys
@@ -24,7 +24,7 @@ export class Hero {
 
   /** `frozen` keeps the runner still (a menu is open) while gravity keeps working. */
   update(time: number, frozen: boolean) {
-    if (frozen) { this.sprite.setVelocityX(0); return }
+    if (frozen) { this.sprite.setVelocityX(0); this.animate(false); return }
     const { left, right, up, space } = this.cursors
     const direction = Number(right.isDown || this.keys.right.isDown) - Number(left.isDown || this.keys.left.isDown)
     this.sprite.setVelocityX(direction * PLAYER.speed)
@@ -41,6 +41,12 @@ export class Hero {
     }
     const jumpHeld = up.isDown || space.isDown || this.keys.up.isDown
     if (!jumpHeld && body.velocity.y < -PLAYER.jumpCut) this.sprite.setVelocityY(-PLAYER.jumpCut)
+    this.animate(direction !== 0)
+  }
+
+  private animate(running: boolean) {
+    const grounded = (this.sprite.body as Phaser.Physics.Arcade.Body).blocked.down
+    this.sprite.anims.play(!grounded ? "nc-jump" : running ? "nc-run" : "nc-idle", true)
   }
 
   pressedUse(): boolean {

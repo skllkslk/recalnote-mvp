@@ -50,7 +50,7 @@ export class MemoryScene extends Phaser.Scene {
 
     const ground = this.add.tileSprite(MEMORY_W / 2, GAME_H - GROUND_H / 2, MEMORY_W, GROUND_H, "nc-ground").setTint(0x7a5cff)
     this.physics.add.existing(ground, true)
-    this.hero = new Hero(this, 260, GROUND_TOP - 40)
+    this.hero = new Hero(this, 260, GROUND_TOP - 70)
     this.physics.add.collider(this.hero.sprite, ground)
 
     const camera = this.cameras.main
