@@ -3,6 +3,7 @@ import { COLOR, GAME_H } from "../config"
 import { bakeBarTextures } from "../barTextures"
 import { bakeWomanTextures } from "../woman"
 import { bakeArcadeTextures } from "../arcadeTextures"
+import { bakeClinicTextures } from "../clinicTextures"
 import { drawRogue, NPC_PALETTE, PLAYER_PALETTE, ROGUE_H, ROGUE_POSES, ROGUE_W } from "../rogue"
 
 type Draw = (g: Phaser.GameObjects.Graphics) => void
@@ -47,6 +48,7 @@ export class BootScene extends Phaser.Scene {
     bakeBarTextures(this)
     bakeWomanTextures(this)
     bakeArcadeTextures(this)
+    bakeClinicTextures(this)
     this.scene.start("City")
   }
 

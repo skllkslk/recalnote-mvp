@@ -5,6 +5,8 @@ import type Phaser from "phaser"
 import { createNullCityGame, destroyNullCityGame } from "./createGame"
 import { DiveOverlay } from "./DiveOverlay"
 import { DiveSession, RecallEntry, buildRecallEntry, newSession } from "./dive"
+import { ClinicOverlay } from "./ClinicOverlay"
+import { ClinicState, buildChart, newClinic } from "./clinic"
 import { InterviewOverlay } from "./InterviewOverlay"
 import { InterviewProfile, InterviewState, buildInterviewEntry, newInterview } from "./interview"
 import { REGISTRY, type DiveView, type GameRecord } from "./bridge"
@@ -32,6 +34,8 @@ export default function NullCityGame({ records, profile, restoredIds, paused, on
   const [session, setSession] = useState<DiveSession | null>(null)
   const [interview, setInterview] = useState<InterviewState | null>(null)
   const [inBar, setInBar] = useState(false)
+  const [clinic, setClinic] = useState<ClinicState | null>(null)
+  const [inClinic, setInClinic] = useState(false)
   const latest = useRef({ records, profile, restoredIds, paused, onOpenRecord, onSaveRecall })
   useEffect(() => { latest.current = { records, profile, restoredIds, paused, onOpenRecord, onSaveRecall } })
 
@@ -54,6 +58,9 @@ export default function NullCityGame({ records, profile, restoredIds, paused, on
         enterBar: () => setInBar(true),
         openInterview: () => setInterview(prev => prev ?? newInterview(Date.now())),
         leaveBar: () => { setInBar(false); setInterview(null) },
+        enterClinic: () => setInClinic(true),
+        openClinic: () => setClinic(prev => prev ?? newClinic(Date.now())),
+        leaveClinic: () => { setInClinic(false); setClinic(null) },
       },
     })
     gameRef.current = game
@@ -86,10 +93,10 @@ export default function NullCityGame({ records, profile, restoredIds, paused, on
     registry.set(REGISTRY.dive, view)
   }, [topic, startedAt, shardKey, restoredKey])
 
-  useEffect(() => { onFocusChange(session !== null || inBar) }, [session, inBar, onFocusChange])
+  useEffect(() => { onFocusChange(session !== null || inBar || inClinic) }, [session, inBar, inClinic, onFocusChange])
   useEffect(() => () => onFocusChange(false), [onFocusChange])
 
-  const overlayOpen = (!!session && session.step !== "idle") || interview !== null
+  const overlayOpen = (!!session && session.step !== "idle") || interview !== null || clinic !== null
   useEffect(() => { gameRef.current?.registry.set(REGISTRY.paused, paused || overlayOpen) }, [paused, overlayOpen])
 
   const save = useCallback(async (finished: DiveSession) => {
@@ -111,6 +118,18 @@ export default function NullCityGame({ records, profile, restoredIds, paused, on
       setInterview(prev => prev && { ...prev, step: "summary", savedTitle: entry.title })
     } catch (cause) {
       setInterview(prev => prev && { ...prev, step: "error", error: cause instanceof Error ? cause.message : "저장하지 못했습니다." })
+    }
+  }, [])
+
+  const saveClinic = useCallback(async (finished: ClinicState) => {
+    setClinic(prev => prev && { ...prev, step: "saving", error: undefined })
+    const record = finished.recordId ? latest.current.records.find(item => item.id === finished.recordId) : undefined
+    const entry = buildChart(finished, record, latest.current.profile, Date.now())
+    try {
+      await latest.current.onSaveRecall(entry)
+      setClinic(prev => prev && { ...prev, step: "chart", savedTitle: entry.title })
+    } catch (cause) {
+      setClinic(prev => prev && { ...prev, step: "error", error: cause instanceof Error ? cause.message : "저장하지 못했습니다." })
     }
   }, [])
 
@@ -151,6 +170,14 @@ export default function NullCityGame({ records, profile, restoredIds, paused, on
       onUpdate={change => setInterview(prev => prev && change(prev))}
       onSave={() => void saveInterview(interview)}
       onClose={() => setInterview(null)}
+    />}
+    {clinic && <ClinicOverlay
+      state={clinic}
+      records={records}
+      profile={profile}
+      onUpdate={change => setClinic(prev => prev && change(prev))}
+      onSave={() => void saveClinic(clinic)}
+      onClose={() => setClinic(null)}
     />}
   </section>
 }

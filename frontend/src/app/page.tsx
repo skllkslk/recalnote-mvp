@@ -5,6 +5,7 @@ import dynamic from "next/dynamic"
 import { makeBusinessProjects } from "./memory-world-model"
 import { KnowledgeMap } from "./knowledge-map"
 import { isRecallRecord, restoredRecordIds, type RecallEntry } from "@/game/nullcity/dive"
+import { isClinicRecord } from "@/game/nullcity/clinic"
 import { isInterviewRecord } from "@/game/nullcity/interview"
 
 // Phaser touches `window` on import, so the game is client-only and loaded as its own chunk.
@@ -275,7 +276,7 @@ export default function App() {
 
   const pending = proposals.filter(item => item.status === "PENDING")
   const [diveFocus, setDiveFocus] = useState(false)
-  const gameRecords = useMemo(() => records.filter(record => !isRecallRecord(record) && !isInterviewRecord(record)), [records])
+  const gameRecords = useMemo(() => records.filter(record => !isRecallRecord(record) && !isInterviewRecord(record) && !isClinicRecord(record)), [records])
   const interviewProfile = useMemo(() => ({ displayName: profile.displayName, occupation: profile.occupation, currentGoal: profile.currentGoal, interests: profile.interests }), [profile])
   const restoredIds = useMemo(() => restoredRecordIds(records), [records])
   const experienceRecords = useMemo(() => records.filter(record => !record.tags?.includes("learning-note")), [records])

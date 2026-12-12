@@ -746,3 +746,19 @@ html { scrollbar-gutter:stable; }
 .flag-list .miss { background:#3a2a14; color:#ffc870; }
 .interview-recap { margin:0; padding:0; list-style:none; display:grid; gap:8px; font-size:13px; }
 .interview-recap small { color:#b89878; }
+
+/* Null City: the clinic consultation */
+.clinic-card { border-color:#7ae8ff; background:#0b1a24; box-shadow:0 0 0 3px #06121a,0 0 28px #22e8ff44; color:#e8fbff; }
+.clinic-card h2 { color:#9af0ff; }
+.clinic-card h3 { color:#7ae8ff; margin-top:4px; }
+.clinic-card .dive-eyebrow { color:#7ae8ff; }
+.clinic-card textarea,.clinic-card .interview-search { background:#06121a; border-color:#2a5a6a; color:#e8fbff; }
+.clinic-card .interview-search:focus-visible,.clinic-card textarea:focus-visible { outline-color:#7ae8ff; }
+.clinic-card .boss-line { color:#9af0ff; }
+.clinic-card .boss-bubble { background:#eafcff; color:#16384a; }
+.clinic-card .interview-pick { background:#0e2430; border-color:#1f4a5a; color:#e8fbff; }
+.clinic-card .interview-pick:hover,.clinic-card .interview-pick:focus-visible { border-color:#7ae8ff; }
+.clinic-card .interview-pick.on { border-color:#9af0ff; background:#17404f; }
+.clinic-card .interview-pick small,.clinic-card .interview-recap small { color:#8ab4c0; }
+.clinic-card .chip { border-color:#7ae8ff; background:#0e2430; color:#bff4ff; }
+.chip.on { background:#17404f; color:#ffffff; }

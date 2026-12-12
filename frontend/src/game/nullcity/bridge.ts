@@ -32,6 +32,12 @@ export type NullCityHost = {
   openInterview: () => void
   /** The player left the bar for the street. */
   leaveBar: () => void
+  /** The player walked into the clinic; React hides the page chrome. */
+  enterClinic: () => void
+  /** The player sat down at the doctor's desk: open the consultation. */
+  openClinic: () => void
+  /** The player left the clinic for the street. */
+  leaveClinic: () => void
 }
 
 /** Keys used on the Phaser game registry to push React state into the running scenes. */

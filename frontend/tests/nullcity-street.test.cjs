@@ -40,8 +40,9 @@ function fakeScene() {
 test("the street builds without errors in both effect modes and uses every kind of piece", () => {
   for (const calm of [false, true]) {
     const { images, scene } = fakeScene()
-    const { barDoorX } = addStreetBuildings(scene, calm)
+    const { barDoorX, clinicDoorX } = addStreetBuildings(scene, calm)
     assert.ok(Number.isFinite(barDoorX), "the street must have a bar door")
+    assert.ok(Number.isFinite(clinicDoorX), "the street must have a clinic door")
     const keys = new Set(images.map(image => image.key))
     for (const key of ["nc-tower-0", "nc-tower-1", "nc-tower-2", "nc-tower-3", "nc-shop-0", "nc-shop-1", "nc-shop-2", "nc-shop-3", "nc-container", "nc-subway", "nc-vending", "nc-billboard", "nc-bar-door"]) {
       assert.ok(keys.has(key), `missing ${key}`)
@@ -54,6 +55,7 @@ test("the subway entrance is placed exactly once and nothing overlaps or runs pa
   addStreetBuildings(scene, false)
   assert.equal(images.filter(image => image.key === "nc-subway").length, 1)
   assert.equal(images.filter(image => image.key === "nc-bar-door").length, 1)
+  assert.equal(images.filter(image => image.key === "nc-shop-1").length >= 1, true)
   assert.ok(images.every(image => image.x < 4000), "buildings must stay west of the PC cafe")
   assert.ok(images.every(image => Number.isFinite(image.x) && Number.isFinite(image.y)))
 })

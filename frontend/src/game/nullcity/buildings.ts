@@ -49,8 +49,9 @@ function seeded(seed: number) {
  * noodle bars, a back-alley clinic and an arcade with neon signs, shipping containers, vending machines, a
  * subway entrance, and steam venting from manholes. Pure scenery: nothing here collides or interacts.
  */
-export function addStreetBuildings(scene: Phaser.Scene, calm: boolean): { barDoorX: number | null } {
+export function addStreetBuildings(scene: Phaser.Scene, calm: boolean): { barDoorX: number | null; clinicDoorX: number | null } {
   let barDoorX: number | null = null
+  let clinicDoorX: number | null = null
   const rand = seeded(5)
   const pattern: Piece[] = [
     towerAt(0), shopAt(0), towerAt(1), shopAt(1), { kind: "container" }, towerAt(2), shopAt(2), { kind: "subway" },
@@ -92,6 +93,12 @@ export function addStreetBuildings(scene: Phaser.Scene, calm: boolean): { barDoo
       const sign = neonText(scene, cx, GROUND_TOP - 98, shop.text, 14, shop.color).setDepth(DEPTH + 0.4)
       glowAt(scene, cx, GROUND_TOP - 98, Phaser.Display.Color.HexStringToColor(shop.color).color, shop.w / 55, 0.7, 0.3, DEPTH + 0.3)
       if (!calm && piece.index === 2) scene.tweens.add({ targets: sign, alpha: 0.4, duration: 110, yoyo: true, repeat: -1, repeatDelay: 1400, hold: 70 })
+      if (shop.key === "nc-shop-1" && clinicDoorX === null) {
+        // the clinic door is the shopfront's own door, at the right end; mark it with a lit cross
+        clinicDoorX = cx + shop.w / 2 - 29
+        neonText(scene, clinicDoorX, GROUND_TOP - 66, "✚", 20, "#22e8ff").setDepth(DEPTH + 0.8)
+        glowAt(scene, clinicDoorX, GROUND_TOP - 40, COLOR.cyan, 1.2, 1.8, 0.4, DEPTH + 0.6)
+      }
       x += shop.w
       // a vending machine in the gap after a shopfront, lit in its own colour
       const vendGap = 44 + Math.floor(rand() * 30)
@@ -125,5 +132,5 @@ export function addStreetBuildings(scene: Phaser.Scene, calm: boolean): { barDoo
       frequency: calm ? 520 : 170,
     }).setDepth(-2)
   }
-  return { barDoorX }
+  return { barDoorX, clinicDoorX }
 }
