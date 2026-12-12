@@ -5,6 +5,7 @@ import { Backdrop } from "../backdrop"
 import { addRain, addScreenFx, glowAt, lowEffects, pulse } from "../fx"
 import { clamp, climbPath, groupRecordsForTerminals, litLevel, nearestInteractable, pageCount, pickShards, terminalX, truncateTitle } from "../logic"
 import { bindPause } from "../pause"
+import { addStreetBuildings } from "../buildings"
 import { addPcCafe, oneWay } from "../pccafe"
 import { Hero } from "../player"
 
@@ -45,6 +46,7 @@ export class CityScene extends Phaser.Scene {
 
     this.calm = lowEffects()
     this.backdrop = new Backdrop(this, this.calm)
+    addStreetBuildings(this, this.calm)
 
     const ground = this.add.tileSprite(WORLD_W / 2, GAME_H - GROUND_H / 2, WORLD_W, GROUND_H, "nc-ground")
     this.physics.add.existing(ground, true)
