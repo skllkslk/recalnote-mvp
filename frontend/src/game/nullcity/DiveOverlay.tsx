@@ -36,14 +36,14 @@ export function DiveOverlay({ session, records, onUpdate, onSubmitShard, onRetry
   return <div className="dive-overlay" role="dialog" aria-modal="true" aria-label="기억 복구">
     <div className="dive-card">
       {step === "briefing" && <>
-        <p className="dive-eyebrow">MISSION 001 · 기억 복구</p>
-        <h2>잠들어 있는 “{session.topic}”의 기억</h2>
-        <p>오랫동안 열어보지 않은 기억 조각이 손상된 채 발견되었습니다. 원본을 보기 전에 먼저 스스로 떠올려 보고, 원본과 비교한 뒤 내 말로 다시 정리해 복구하세요.</p>
+        <p className="dive-eyebrow">MISSION 001 · 기억 배양</p>
+        <h2>배양기 속 “{session.topic}”의 기억</h2>
+        <p>오랫동안 열어보지 않은 기억 조각이 배양 캡슐 안에서 손상된 채 발견되었습니다. 원본을 보기 전에 먼저 스스로 떠올려 보고, 원본과 비교한 뒤 내 말로 다시 정리해 기억을 안정화하세요.</p>
         <ul className="dive-shards">{session.shardIds.map(id => <li key={id}>◇ {records.find(item => item.id === id)?.title ?? "(삭제된 기록)"}</li>)}</ul>
-        <dl className="dive-goal"><div><dt>완료 조건</dt><dd>기억 조각 {shardCount}개 복구</dd></div><div><dt>권장 시간</dt><dd>15분 (강제 아님)</dd></div></dl>
+        <dl className="dive-goal"><div><dt>완료 조건</dt><dd>기억 조각 {shardCount}개 안정화</dd></div><div><dt>권장 시간</dt><dd>15분 (강제 아님)</dd></div></dl>
         <div className="dive-actions">
           <button type="button" className="button secondary" onClick={onLeave}>취소</button>
-          <button type="button" className="button primary" onClick={() => set({ step: "idle" })}>기억 복구 시작</button>
+          <button type="button" className="button primary" onClick={() => set({ step: "idle" })}>배양 시작</button>
         </div>
       </>}
 
@@ -75,16 +75,16 @@ export function DiveOverlay({ session, records, onUpdate, onSubmitShard, onRetry
       {step === "rebuild" && <>
         {stage("3 · 재구성")}
         <h2>{record?.title ?? "(삭제된 기록)"}</h2>
-        <p>기억과 원본은 무엇이 달랐나요? 놓쳤던 점, 새로 이해한 점을 한 문단으로 정리하면 이 조각이 복구됩니다.</p>
+        <p>기억과 원본은 무엇이 달랐나요? 놓쳤던 점, 새로 이해한 점을 한 문단으로 정리하면 이 조각이 안정화됩니다.</p>
         <textarea ref={area} value={session.understandings[current]} onChange={event => setText("understandings", event.target.value)} placeholder="새로 이해한 점…" aria-label="새로 이해한 내용" />
         <div className="dive-actions">
           <small>{session.understandings[current].trim().length}/{MIN_UNDERSTANDING}자 이상</small>
           <button type="button" className="button secondary" onClick={() => set({ step: "reveal" })}>원본 다시 보기</button>
-          <button type="button" className="button primary" disabled={session.understandings[current].trim().length < MIN_UNDERSTANDING} onClick={onSubmitShard}>이 조각 복구</button>
+          <button type="button" className="button primary" disabled={session.understandings[current].trim().length < MIN_UNDERSTANDING} onClick={onSubmitShard}>이 조각 안정화</button>
         </div>
       </>}
 
-      {step === "saving" && <><p className="dive-eyebrow">MEMORY DIVE // {session.topic}</p><h2>기억을 복원하는 중…</h2><p role="status">복구한 내용을 기록으로 저장하고 있습니다.</p></>}
+      {step === "saving" && <><p className="dive-eyebrow">MEMORY DIVE // {session.topic}</p><h2>기억을 배양하는 중…</h2><p role="status">복구한 내용을 기록으로 저장하고 있습니다.</p></>}
 
       {step === "error" && <>
         <p className="dive-eyebrow">저장 실패</p>
@@ -94,12 +94,12 @@ export function DiveOverlay({ session, records, onUpdate, onSubmitShard, onRetry
       </>}
 
       {step === "summary" && <>
-        <p className="dive-eyebrow">MEMORY RESTORED · {restoredCount}/{shardCount}</p>
+        <p className="dive-eyebrow">MEMORY STABILIZED · {restoredCount}/{shardCount}</p>
         <h2>“{session.topic}” 구역에 불이 켜졌습니다</h2>
-        <p>복구한 기억이 새 기록으로 저장되었습니다.</p>
+        <p>안정화한 기억이 새 기록으로 저장되었습니다.</p>
         <p className="dive-meta">{session.savedTitle}</p>
         <div className="dive-actions">
-          <button type="button" className="button secondary" onClick={() => set({ step: "idle" })}>기억 속에 더 머물기</button>
+          <button type="button" className="button secondary" onClick={() => set({ step: "idle" })}>배양실에 더 머물기</button>
           <button type="button" className="button primary" onClick={onLeave}>도시로 돌아가기</button>
         </div>
       </>}

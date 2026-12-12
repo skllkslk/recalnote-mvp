@@ -38,6 +38,8 @@ export class BootScene extends Phaser.Scene {
     this.bakeActors()
     this.bakeTerminal()
     this.bakeAtmosphere()
+    this.bakeIncubator()
+    this.bakePcCafe()
     this.scene.start("City")
   }
 
@@ -154,6 +156,78 @@ export class BootScene extends Phaser.Scene {
       g.fillStyle(0x000000, 1); g.fillRect(6, 6, 36, 74)
       g.fillStyle(0xffffff, 0.35); g.fillRect(10, 10, 28, 70)
     })
+  }
+
+  /** PC cafe props: a gamer desk (a jumpable platform), a CRT-style monitor, and a gaming chair. */
+  private bakePcCafe() {
+    bake(this, "nc-desk", 96, 14, g => {
+      g.fillStyle(0x151a33, 1); g.fillRect(0, 0, 96, 14)
+      g.fillStyle(0x24305a, 1); g.fillRect(0, 0, 96, 3)
+      const keys = [COLOR.cyan, COLOR.magenta, 0x6aff9a, COLOR.amber]
+      for (let x = 6; x < 90; x += 6) { g.fillStyle(keys[(x / 6) % 4], 1); g.fillRect(x, 1, 3, 1) }
+      g.fillStyle(COLOR.magenta, 1); g.fillRect(0, 12, 96, 2)
+      g.fillStyle(0x0b0f1e, 1); g.fillRect(6, 5, 4, 7); g.fillRect(86, 5, 4, 7)
+    })
+    bake(this, "nc-pc-monitor", 28, 22, g => {
+      g.fillStyle(0x0b0f1e, 1); g.fillRect(0, 0, 28, 18)
+      g.fillStyle(0xffffff, 0.92); g.fillRect(2, 2, 24, 14)
+      g.fillStyle(0x000000, 0.35); for (let y = 3; y < 16; y += 3) g.fillRect(2, y, 24, 1)
+      g.fillStyle(0x000000, 0.45); g.fillRect(5, 5, 9, 2); g.fillRect(5, 9, 15, 2)
+      g.fillStyle(0x0b0f1e, 1); g.fillRect(11, 18, 6, 3); g.fillRect(7, 21, 14, 1)
+    })
+    bake(this, "nc-chair", 20, 30, g => {
+      g.fillStyle(0x1a1030, 1); g.fillRect(4, 0, 12, 17)
+      g.fillStyle(COLOR.magenta, 1); g.fillRect(8, 2, 2, 13)
+      g.fillStyle(0x24305a, 1); g.fillRect(3, 17, 14, 4)
+      g.fillStyle(0x0b0b1a, 1); g.fillRect(9, 21, 2, 6); g.fillRect(3, 27, 14, 2)
+    })
+  }
+
+  /** The memory incubator: glass capsules, lab backdrop layers, a vitals monitor and bubbles. */
+  private bakeIncubator() {
+    bake(this, "nc-pod-glass", 84, 132, g => {
+      g.fillStyle(0xffffff, 0.16); g.fillRoundedRect(2, 2, 80, 128, 26)
+      g.lineStyle(3, 0xffffff, 0.85); g.strokeRoundedRect(2, 2, 80, 128, 26)
+      g.fillStyle(0xffffff, 0.35); g.fillRoundedRect(12, 14, 6, 98, 3)
+      g.fillStyle(0xffffff, 0.18); g.fillRoundedRect(66, 22, 4, 60, 2)
+    }, true)
+    bake(this, "nc-pod-base", 108, 30, g => {
+      g.fillStyle(0x0b1a20, 1); g.fillRect(0, 10, 108, 20)
+      g.fillStyle(0x16323a, 1); g.fillRect(6, 0, 96, 12)
+      g.fillStyle(0x2c5a66, 1); g.fillRect(6, 0, 96, 3)
+      for (let i = 0; i < 4; i++) { g.fillStyle(i % 2 ? COLOR.cyan : 0xd9ff57, 1); g.fillRect(18 + i * 22, 16, 8, 6) }
+    })
+    bake(this, "nc-pod-cap", 108, 26, g => {
+      g.fillStyle(0x16323a, 1); g.fillRect(6, 10, 96, 16)
+      g.fillStyle(0x2c5a66, 1); g.fillRect(6, 10, 96, 3)
+      g.fillStyle(0x0b1a20, 1); g.fillRect(44, 0, 20, 12)
+      g.fillStyle(0x2c5a66, 1); g.fillRect(48, 0, 12, 4)
+    })
+    bake(this, "nc-bubble", 8, 8, g => {
+      g.lineStyle(1, 0xffffff, 0.9); g.strokeCircle(4, 4, 3)
+      g.fillStyle(0xffffff, 0.35); g.fillCircle(4, 4, 3)
+    }, true)
+    bake(this, "nc-monitor", 64, 44, g => {
+      g.fillStyle(0x0b1a20, 1); g.fillRect(0, 0, 64, 44)
+      g.fillStyle(0x16323a, 1); g.fillRect(3, 3, 58, 38)
+      g.lineStyle(2, 0xffffff, 1)
+      g.beginPath(); g.moveTo(6, 24); g.lineTo(18, 24); g.lineTo(22, 12); g.lineTo(27, 36); g.lineTo(32, 24); g.lineTo(58, 24); g.strokePath()
+    })
+    // Lab walls: rows of dim capsules and pipework, tiled and scrolled as parallax layers.
+    const lab = (key: string, width: number, body: number, detail: number, alpha: number, seed: number) => {
+      const rand = seeded(seed)
+      bake(this, key, width, GAME_H, g => {
+        for (let x = 20; x < width - 40; x += 70 + Math.floor(rand() * 50)) {
+          const h = 160 + Math.floor(rand() * 120)
+          g.fillStyle(body, 1); g.fillRoundedRect(x, GAME_H - h - 40, 44, h, 20)
+          g.fillStyle(detail, alpha); g.fillRoundedRect(x + 6, GAME_H - h - 34, 32, h - 12, 14)
+          g.fillStyle(body, 1); g.fillRect(x + 18, 0, 8, GAME_H - h - 40)
+        }
+        g.fillStyle(body, 1); g.fillRect(0, 40 + Math.floor(rand() * 40), width, 8); g.fillRect(0, 150 + Math.floor(rand() * 60), width, 5)
+      })
+    }
+    lab("nc-lab-far", 480, 0x0c2a30, 0x2fe0b8, 0.28, 5)
+    lab("nc-lab-mid", 640, 0x081c22, 0x22e8ff, 0.4, 9)
   }
 
   private bakeTerminal() {

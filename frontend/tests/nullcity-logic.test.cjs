@@ -48,3 +48,31 @@ test("terminal spacing, paging and truncation helpers", () => {
   assert.equal(truncateTitle("가나다라마바사", 4), "가나다…")
   assert.equal(clamp(9, 0, 5), 5)
 })
+
+const { climbPath, climbHops, HOP_WIDTH, FLOOR_HALF, MAX_GAP, MAX_RISE } = compiled.exports
+
+test("every floor is reachable: each platform on the route is a safe gap and rise from the one before", () => {
+  const cases = [
+    [{ x: 760, level: 130 }],
+    [{ x: 760, level: 130 }, { x: 1376, level: 200 }, { x: 1992, level: 160 }, { x: 2608, level: 240 }, { x: 3224, level: 190 }, { x: 3840, level: 250 }],
+    [{ x: 760, level: 250 }, { x: 2300, level: 130 }, { x: 3840, level: 250 }],
+  ]
+  for (const floors of cases) {
+    const path = climbPath(floors, 500)
+    let edge = 500, level = 0
+    for (const step of path) {
+      const half = step.floor ? FLOOR_HALF : HOP_WIDTH / 2
+      assert.ok(step.x - half - edge <= MAX_GAP, `gap too wide before x=${step.x}`)
+      assert.ok(step.level - level <= MAX_RISE, `rise too tall at x=${step.x}`)
+      assert.ok(step.x - half > 400, "platform must not hang over the start of the street")
+      edge = step.x + half
+      level = step.level
+    }
+    assert.equal(path.filter(step => step.floor).length, floors.length)
+    assert.deepEqual(climbHops(floors, 500).length, path.filter(step => !step.floor).length)
+  }
+})
+
+test("adjacent floors need no hops when they are close and level", () => {
+  assert.deepEqual(climbHops([{ x: 600, level: 0 }], 500), [])
+})

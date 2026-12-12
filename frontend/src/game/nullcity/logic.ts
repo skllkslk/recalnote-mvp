@@ -104,3 +104,49 @@ export function litLevel(records: GameRecord[], restored: ReadonlySet<string>, g
   const done = records.filter(record => restored.has(record.id)).length
   return Math.min(1, done / Math.min(goal, records.length))
 }
+
+export type Floor = { x: number; level: number }
+export type Hop = { x: number; level: number }
+export type PathStep = { x: number; level: number; floor: boolean }
+
+export const HOP_WIDTH = 96
+export const FLOOR_HALF = 96
+/** Largest horizontal gap between platform edges and largest single rise a normal jump (~112px high) clears with margin. */
+export const MAX_GAP = 80
+export const MAX_RISE = 60
+
+/**
+ * The route from the street to every floor in order, as platforms to stand on: stepping hops plus the floors
+ * themselves. `level` is the height above the street; a floor is 2 * FLOOR_HALF wide, hops are HOP_WIDTH wide.
+ * A climb rises at most 50 per hop; drops are free (the player simply falls). When a floor is too high for the
+ * room before it, the hops zigzag just in front of it instead of running past it.
+ */
+export function climbPath(floors: Floor[], startX: number): PathStep[] {
+  const path: PathStep[] = []
+  let edge = startX
+  let level = 0
+  for (const floor of floors) {
+    const targetLeft = floor.x - FLOOR_HALF
+    let placed = 0
+    for (let guard = 0; guard < 200; guard++) {
+      const gap = targetLeft - edge
+      const rise = floor.level - level
+      if (gap <= MAX_GAP && rise <= MAX_RISE) break
+      const step = Math.min(60, Math.max(gap, 0))
+      level += clamp(rise, -110, 50)
+      let x = edge + step + HOP_WIDTH / 2
+      if (x > targetLeft - 20) x = targetLeft - 20 - (placed % 2) * 60 // no room left: zigzag in front of the floor
+      path.push({ x, level, floor: false })
+      edge = x + HOP_WIDTH / 2
+      placed++
+    }
+    path.push({ x: floor.x, level: floor.level, floor: true })
+    edge = floor.x + FLOOR_HALF
+    level = floor.level
+  }
+  return path
+}
+
+export function climbHops(floors: Floor[], startX: number): Hop[] {
+  return climbPath(floors, startX).filter(step => !step.floor).map(({ x, level }) => ({ x, level }))
+}

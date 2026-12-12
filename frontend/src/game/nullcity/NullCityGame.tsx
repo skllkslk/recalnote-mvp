@@ -113,7 +113,7 @@ export default function NullCityGame({ records, restoredIds, paused, onOpenRecor
     <div className="nullcity-bar">
       <button type="button" className="button secondary" onClick={toggleFullscreen}>전체화면</button>
       {!session && <button type="button" className="button secondary" onClick={onOpenArchive}>게임 없이 기록 보기</button>}
-      <button type="button" className="button secondary" onClick={session ? () => setSession(null) : onExit}>{session ? "다이브 중단" : "나가기"}</button>
+      <button type="button" className="button secondary" onClick={session ? () => setSession(null) : onExit}>{session ? "배양 중단" : "나가기"}</button>
     </div>
     <div ref={stageRef} className="nullcity-stage" role="application" aria-label="Null City 게임 화면. 방향키로 이동하고 Space로 점프하며 E로 상호작용합니다." />
     {session && <DiveOverlay

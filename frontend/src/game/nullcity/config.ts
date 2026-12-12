@@ -1,6 +1,9 @@
 export const GAME_W = 960
 export const GAME_H = 540
-export const WORLD_W = 4200
+export const WORLD_W = 5000
+/** Archive terminals stay west of this x so the PC cafe district at the east end has the street to itself. */
+export const TERMINALS_END = 3840
+export const CAFE_X = 4000
 export const GROUND_H = 48
 export const GROUND_TOP = GAME_H - GROUND_H
 

@@ -1,23 +1,24 @@
 import Phaser from "phaser"
-import { COLOR, FONT, GAME_H, GAME_W, GROUND_H, GROUND_TOP, INTERACT_RANGE, MAX_TERMINALS, PAGE_SIZE, WORLD_W } from "../config"
+import { COLOR, FONT, GAME_H, GAME_W, GROUND_H, GROUND_TOP, INTERACT_RANGE, MAX_TERMINALS, PAGE_SIZE, TERMINALS_END, WORLD_W } from "../config"
 import { DiveView, GameRecord, NullCityHost, REGISTRY } from "../bridge"
 import { Backdrop } from "../backdrop"
 import { addRain, addScreenFx, glowAt, lowEffects, pulse } from "../fx"
-import { clamp, groupRecordsForTerminals, litLevel, nearestInteractable, pageCount, pickShards, terminalX, truncateTitle } from "../logic"
+import { clamp, climbPath, groupRecordsForTerminals, litLevel, nearestInteractable, pageCount, pickShards, terminalX, truncateTitle } from "../logic"
 import { bindPause } from "../pause"
+import { addPcCafe, oneWay } from "../pccafe"
 import { Hero } from "../player"
 
 const DIVE_SHARDS = 3
 
-type Spot = { x: number; range: number; label: string; open: () => void; objects: Phaser.GameObjects.GameObject[]; kind: "npc" | "terminal" }
+/** `top` is the y of the floor the spot stands on; terminals on upper floors can only be used from up there. */
+type Spot = { x: number; range: number; label: string; open: () => void; objects: Phaser.GameObjects.GameObject[]; kind: "npc" | "terminal"; top?: number }
 type PanelItem = { label: string; sub?: string; onSelect: () => void }
 type PanelModel = { title: string; subtitle?: string; body?: string; items?: PanelItem[]; emptyText?: string; index?: number }
 type Panel = { model: PanelModel; index: number; container: Phaser.GameObjects.Container; rows: Phaser.GameObjects.Rectangle[] }
 
-const PLATFORMS: [number, number][] = [
-  [520, 410], [700, 340], [1500, 410], [1700, 330], [1900, 410], [2600, 400], [2800, 320], [3400, 410], [3600, 340],
-]
-const NPC_LINES = "여기는 Null City.\n네가 남긴 기록들이 도시 곳곳의 터미널에 잠들어 있어.\n트랙별 터미널에 다가가 접속해 원본을 열어봐.\n\n← → / A D 이동 · ↑ / W / Space 점프 · E 상호작용 · Esc 닫기"
+/** Terminal floors cycle through these heights above the street, so the archive is climbed rather than walked. */
+const TERMINAL_LEVELS = [130, 200, 160, 240, 190, 250]
+const NPC_LINES = "여기는 Null City.\n네가 남긴 기록들이 도시 곳곳, 높은 발판 위의 터미널에 잠들어 있어.\n점프해서 올라가 트랙별 터미널에 접속해 봐.\n\n← → / A D 이동 · ↑ / W / Space 점프 · E 상호작용 · Esc 닫기"
 const textStyle = (size: number, color = "#e6edff"): Phaser.Types.GameObjects.Text.TextStyle => ({ fontFamily: FONT, fontSize: `${size}px`, color, resolution: 2 })
 
 export class CityScene extends Phaser.Scene {
@@ -29,6 +30,7 @@ export class CityScene extends Phaser.Scene {
   private prompt!: Phaser.GameObjects.Text
   private hud!: Phaser.GameObjects.Text
   private panel: Panel | null = null
+  private climb!: Phaser.Physics.Arcade.StaticGroup
 
   constructor() { super("City") }
 
@@ -49,13 +51,8 @@ export class CityScene extends Phaser.Scene {
     // Wet-street sheen: neon light pooled along the kerb, additive so it brightens the ground below.
     this.add.tileSprite(WORLD_W / 2, GROUND_TOP + 5, WORLD_W, 10, "nc-wet").setBlendMode(Phaser.BlendModes.ADD).setDepth(2)
     const platforms = this.physics.add.staticGroup()
-    for (const [x, y] of PLATFORMS) {
-      const platform = platforms.create(x, y, "nc-platform") as Phaser.Physics.Arcade.Image
-      const body = platform.body as Phaser.Physics.Arcade.StaticBody
-      body.checkCollision.down = false // one-way: land on top, jump up through
-      body.checkCollision.left = false
-      body.checkCollision.right = false
-    }
+    addPcCafe(this, platforms, this.calm)
+    this.climb = this.physics.add.staticGroup()
 
     this.addDecor()
     this.addNpc()
@@ -63,6 +60,7 @@ export class CityScene extends Phaser.Scene {
     this.hero = new Hero(this, 140, GROUND_TOP - 70)
     this.physics.add.collider(this.hero.sprite, ground)
     this.physics.add.collider(this.hero.sprite, platforms)
+    this.physics.add.collider(this.hero.sprite, this.climb)
 
     const camera = this.cameras.main
     camera.setBounds(0, 0, WORLD_W, GAME_H)
@@ -92,10 +90,12 @@ export class CityScene extends Phaser.Scene {
       return
     }
 
-    const spot = nearestInteractable(this.hero.x, this.spots)
+    const heroY = this.hero.sprite.y
+    const reachable = this.spots.filter(item => Math.abs(heroY - ((item.top ?? GROUND_TOP) - 33)) < 56)
+    const spot = nearestInteractable(this.hero.x, reachable)
     this.prompt.setVisible(!!spot)
     if (spot) {
-      this.prompt.setText(`[E] ${spot.label}`).setPosition(spot.x, GROUND_TOP - 112)
+      this.prompt.setText(`[E] ${spot.label}`).setPosition(spot.x, (spot.top ?? GROUND_TOP) - 112)
       if (this.hero.pressedUse()) spot.open()
     }
   }
@@ -133,25 +133,36 @@ export class CityScene extends Phaser.Scene {
     const records = (this.registry.get(REGISTRY.records) ?? []) as GameRecord[]
     const restored = new Set((this.registry.get(REGISTRY.restored) ?? []) as string[])
     const groups = groupRecordsForTerminals(records, MAX_TERMINALS)
+
+    // Each terminal stands on its own floor; stepping platforms lead up to it from the street.
+    this.climb.clear(true, true)
+    const floors = groups.map((_, index) => ({ x: terminalX(index, groups.length, 760, TERMINALS_END), level: TERMINAL_LEVELS[index % TERMINAL_LEVELS.length] }))
+    for (const step of climbPath(floors, 500)) {
+      const y = GROUND_TOP - step.level + 7
+      if (step.floor) for (const dx of [-48, 48]) oneWay(this.climb, step.x + dx, y, "nc-platform").setDepth(3)
+      else oneWay(this.climb, step.x, y, "nc-platform").setDepth(3)
+    }
+
     groups.forEach((group, index) => {
-      const x = terminalX(index, groups.length, 760, WORLD_W - 360)
+      const x = floors[index].x
+      const top = GROUND_TOP - floors[index].level
       // Terminals start dormant (cool, dim) and warm to gold as the player restores their memories.
       const lit = litLevel(group.records, restored)
       const color = lit >= 1 ? 0xffd35a : lit > 0 ? 0x9ad8c0 : COLOR.cyan
-      const terminal = this.add.image(x, GROUND_TOP, "nc-terminal").setOrigin(0.5, 1).setScale(1.5).setDepth(4)
+      const terminal = this.add.image(x, top, "nc-terminal").setOrigin(0.5, 1).setScale(1.5).setDepth(4)
       if (lit > 0) terminal.setTint(color)
       const status = !group.records.length ? "" : lit >= 1 ? "  ✓ 복구됨" : lit > 0 ? "  · 복구 중" : "  · 잠든 기억"
-      const tag = this.add.text(x, GROUND_TOP - 70, `${group.label} · ${group.records.length}${status}`, textStyle(13, lit >= 1 ? "#ffd35a" : lit > 0 ? "#9ad8c0" : "#5eead4")).setOrigin(0.5, 1).setDepth(4)
-      const halo = glowAt(this, x, GROUND_TOP - 34, color, 1.3 + lit * 0.5, 1.3 + lit * 0.5, 0.18 + lit * 0.5, 3)
-      const pool = glowAt(this, x, GROUND_TOP + 2, color, 2.2, 0.45, 0.2 + lit * 0.35, 3)
+      const tag = this.add.text(x, top - 70, `${group.label} · ${group.records.length}${status}`, textStyle(13, lit >= 1 ? "#ffd35a" : lit > 0 ? "#9ad8c0" : "#5eead4")).setOrigin(0.5, 1).setDepth(4)
+      const halo = glowAt(this, x, top - 34, color, 1.3 + lit * 0.5, 1.3 + lit * 0.5, 0.18 + lit * 0.5, 3)
+      const pool = glowAt(this, x, top + 2, color, 2.2, 0.45, 0.2 + lit * 0.35, 3)
       if (lit < 1) { pulse(this, tag, 0.65, 1100, this.calm); pulse(this, halo, 0.1, 1500, this.calm) }
       const diveItem: PanelItem[] = group.records.length ? [{
-        label: "◈ 기억 다이브 — 이 주제의 기억 조각 3개를 복구",
+        label: "◈ 기억 배양실 — 이 주제의 기억 조각 3개를 안정화",
         sub: "FOCUS",
         onSelect: () => this.previewDive(group.label, group.records, 0),
       }] : []
       this.spots.push({
-        kind: "terminal", x, range: INTERACT_RANGE, label: `${group.label} 접속`, objects: [terminal, tag, halo, pool],
+        kind: "terminal", x, top, range: INTERACT_RANGE, label: `${group.label} 접속`, objects: [terminal, tag, halo, pool],
         open: () => this.openPanel({
           title: `ARCHIVE // ${group.label}`,
           subtitle: `${group.records.length}개의 기록 · 복구한 기억 ${group.records.filter(record => restored.has(record.id)).length}개`,
@@ -172,11 +183,11 @@ export class CityScene extends Phaser.Scene {
     const restored = new Set((this.registry.get(REGISTRY.restored) ?? []) as string[])
     const shards = pickShards(records, DIVE_SHARDS, seed, restored)
     this.openPanel({
-      title: `DEEP DIVE // ${topic}`,
-      subtitle: "원본은 다이브 안에서 기억을 먼저 떠올린 뒤에 열 수 있어요",
+      title: `INCUBATOR // ${topic}`,
+      subtitle: "원본은 배양실 안에서 기억을 먼저 떠올린 뒤에 열 수 있어요",
       index: 0,
       items: [
-        { label: "▶ 다이브 시작", sub: `${shards.length}개 조각 · 약 15분`, onSelect: () => this.startDive(topic, shards) },
+        { label: "▶ 배양실 입장", sub: `${shards.length}개 조각 · 약 15분`, onSelect: () => this.startDive(topic, shards) },
         { label: "↻ 다른 조각 뽑기", onSelect: () => this.previewDive(topic, records, seed + 1) },
         ...shards.map(record => ({ label: `◇ ${truncateTitle(record.title, 36)}`, sub: record.createdAt.slice(0, 7), onSelect: () => undefined })),
       ],
