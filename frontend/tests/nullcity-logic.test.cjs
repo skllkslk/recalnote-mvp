@@ -11,7 +11,7 @@ compiled.paths = Module._nodeModulePaths(path.dirname(filename))
 compiled._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, filename)
-const { nearestInteractable, groupRecordsForTerminals, terminalX, pageCount, truncateTitle, clamp } = compiled.exports
+const { nearestInteractable, nearestInteractable2D, groupRecordsForTerminals, terminalX, pageCount, truncateTitle, clamp } = compiled.exports
 
 const record = (id, ...tracks) => ({ id, title: id, tracks, version: 1 })
 
@@ -20,6 +20,14 @@ test("nearest interactable respects range and picks the closest", () => {
   assert.equal(nearestInteractable(0, [a, b]), null)
   assert.equal(nearestInteractable(90, [a, b]), a)
   assert.equal(nearestInteractable(140, [a, b]), b)
+})
+
+test("2D interaction uses the distance to the point and each target's own range", () => {
+  const near = { x: 100, y: 100, range: 50 }, wide = { x: 160, y: 100, range: 120 }
+  assert.equal(nearestInteractable2D(0, 0, [near, wide]), null)
+  assert.equal(nearestInteractable2D(110, 130, [near, wide]), near)
+  assert.equal(nearestInteractable2D(150, 100, [near, wide]), wide)
+  assert.equal(nearestInteractable2D(100, 200, [near]), null)
 })
 
 test("an empty archive still gets one terminal", () => {

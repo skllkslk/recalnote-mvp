@@ -6,6 +6,7 @@ import { makeBusinessProjects } from "./memory-world-model"
 import { KnowledgeMap } from "./knowledge-map"
 import { isRecallRecord, restoredRecordIds, type RecallEntry } from "@/game/nullcity/dive"
 import { isClinicRecord } from "@/game/nullcity/clinic"
+import { isGraphRecord } from "@/game/nullcity/graph"
 import { isInterviewRecord } from "@/game/nullcity/interview"
 
 // Phaser touches `window` on import, so the game is client-only and loaded as its own chunk.
@@ -14,7 +15,7 @@ const NullCityGame = dynamic(() => import("@/game/nullcity/NullCityGame"), {
   loading: () => <p className="nullcity-loading" role="status">Null City 접속 중…</p>,
 })
 
-type Page = "home" | "archive" | "import" | "search" | "quests" | "world" | "studio" | "learning" | "profile" | "agent" | "nullcity"
+type Page = "launch" | "home" | "archive" | "import" | "search" | "quests" | "world" | "studio" | "learning" | "profile" | "agent" | "nullcity"
 type RecordItem = { id: string; title: string; contentMarkdown: string; tags?: string[]; tracks?: string[]; projectId?: string; projectName?: string; sourceType?: string; sourcePath?: string; sourcePageId?: string; version: number; createdAt: string }
 type NotionImportResult = { totalPages: number; imported: number; duplicates: number; csvFiles: number; attachmentFiles: number; emptyPages: number }
 type Epic = { id: string; title: string; completionCriteria: string; useCase?: "CAREER" | "LEARNING" }
@@ -113,6 +114,26 @@ function RecordPages({ records, className, children }: {
   </div>
 }
 
+const TOWERS = [
+  { side: "l", x: 0, w: 15, h: 62, hue: 190 }, { side: "l", x: 11, w: 12, h: 46, hue: 300 }, { side: "l", x: 20, w: 11, h: 34, hue: 40 },
+  { side: "r", x: 0, w: 16, h: 70, hue: 300 }, { side: "r", x: 12, w: 12, h: 50, hue: 190 }, { side: "r", x: 21, w: 11, h: 36, hue: 40 },
+] as const
+
+/** Neon pixel-city backdrop shared by the login and launch screens. */
+function NeonStage({ children, tagline }: { children: React.ReactNode; tagline: string }) {
+  return <div className="neon-stage">
+    <div className="ns-sky" aria-hidden="true" />
+    {TOWERS.map((t, i) => <i key={i} className="ns-tower" aria-hidden="true" style={{ [t.side === "l" ? "left" : "right"]: `${t.x}%`, width: `${t.w}%`, height: `${t.h}%`, ["--hue" as string]: t.hue } as React.CSSProperties} />)}
+    <div className="ns-road" aria-hidden="true" />
+    <div className="ns-rain" aria-hidden="true" />
+    <div className="ns-content">
+      <h1 className="ns-title" aria-label="RecallNote"><span>RECALL</span><span>NOTE</span></h1>
+      <p className="ns-tagline">{tagline}</p>
+      {children}
+    </div>
+  </div>
+}
+
 function Icon({ children }: { children: string }) { return <span className="icon-mark" aria-hidden="true">{children}</span> }
 
 function PlayerSprite() {
@@ -168,7 +189,7 @@ function CareerStatementForm({ fields, onChange }: { fields: CareerFields; onCha
 }
 
 export default function App() {
-  const [page, setPage] = useState<Page>("home")
+  const [page, setPage] = useState<Page>("launch")
   const [records, setRecords] = useState<RecordItem[]>([])
   const [epic, setEpic] = useState<Epic | null>(null)
   const [proposals, setProposals] = useState<Proposal[]>([])
@@ -276,7 +297,7 @@ export default function App() {
 
   const pending = proposals.filter(item => item.status === "PENDING")
   const [diveFocus, setDiveFocus] = useState(false)
-  const gameRecords = useMemo(() => records.filter(record => !isRecallRecord(record) && !isInterviewRecord(record) && !isClinicRecord(record)), [records])
+  const gameRecords = useMemo(() => records.filter(record => !isRecallRecord(record) && !isInterviewRecord(record) && !isClinicRecord(record) && !isGraphRecord(record)), [records])
   const interviewProfile = useMemo(() => ({ displayName: profile.displayName, occupation: profile.occupation, currentGoal: profile.currentGoal, interests: profile.interests }), [profile])
   const restoredIds = useMemo(() => restoredRecordIds(records), [records])
   const experienceRecords = useMemo(() => records.filter(record => !record.tags?.includes("learning-note")), [records])
@@ -499,12 +520,18 @@ export default function App() {
   const recordDetail = selectedRecord && <div className="drawer-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedRecord(null) }}><aside className="record-drawer" aria-label="기록 상세"><button className="drawer-close" onClick={() => setSelectedRecord(null)} aria-label="닫기">×</button><p className="eyebrow">원본 기록 · v{selectedRecord.version}</p><div className="drawer-meta"><span className="source-pill">{selectedRecord.sourceType === "notion" ? "Notion 가져오기" : "직접 입력 / 가져오기"}</span><span>{dateLabel(selectedRecord.createdAt)}</span></div><h2>{selectedRecord.title}</h2>{selectedRecord.sourcePath && <p className="muted-copy">원본 경로: {selectedRecord.sourcePath}</p>}<pre className="record-body">{selectedRecord.contentMarkdown}</pre><div className="drawer-actions"><button className="button secondary" onClick={() => openEditRecord(selectedRecord)}>기록 수정</button><button className="button danger-quiet" onClick={() => void deleteRecord(selectedRecord)}>기록 삭제</button>{!selectedRecord.tags?.includes("learning-note") && <button className="button primary" onClick={() => { setStudioRecordIds(ids => ids.includes(selectedRecord.id) ? ids : [...ids, selectedRecord.id]); setSelectedRecord(null); setPage("studio") }}>경력기술서 근거로 선택</button>}</div></aside></div>
 
   if (authenticated === null) return <main className="page inner-page"><p role="status">로그인 상태를 확인하는 중…</p></main>
-  if (!authenticated) return <main className="page inner-page"><div className="import-panel"><p className="eyebrow">RECALLNOTE</p><h1>내 경험을 다음 단계로</h1><p>Google 계정으로 로그인하고 나만의 기록과 결과물을 관리하세요.</p>{loginError && <p role="alert">{loginError}</p>}<a className="button primary" href="/auth/login/google">Google로 시작하기</a></div></main>
+  if (!authenticated) return <NeonStage tagline="내 경험을 기억하고, 커리어로 잇다">
+    <section className="ns-panel" aria-label="로그인">
+      <div className="ns-login-head"><strong>LOGIN TO RECALLNOTE</strong><em>RecallNote 로그인</em>{loginError && <p role="alert" className="ns-error">{loginError}</p>}<a className="ns-enter" href="/auth/login/google">▶ ENTER / Google로 로그인 ◀</a></div>
+      <p className="ns-note">내 경험을 다음 단계로 · Google 계정으로 로그인하고 나만의 기록과 결과물을 관리하세요.</p>
+    </section>
+  </NeonStage>
 
-  return <div className={`app-shell ${page === "nullcity" && diveFocus ? "nullcity-focus" : ""}`}>
+  return <div className={`app-shell ${page === "nullcity" ? "on-nullcity" : ""} ${page === "nullcity" && diveFocus ? "nullcity-focus" : ""}`}>
     <div className="app-main">
       <div className="app-hud">
-        <header className="topbar"><button type="button" className={`player-hud ${page === "profile" ? "selected" : ""}`} onClick={() => setPage("profile")} aria-label="내 플레이어 프로필 열기"><span className="top-player-sprite"><PlayerSprite /></span><span className="top-player-details"><small>PLAYER · LV.{completedCareerStages + 1}</small><strong>{profile.displayName || "프로필 입력"}</strong><span>기록 {experienceRecords.length} · 단계 {quests.length}</span><i className="player-progress"><b style={{ width: `${completedCareerStages / careerStages.length * 100}%` }} /></i></span><span className="profile-open-mark">↗</span></button><div className="topbar-right"><button className="button secondary" onClick={() => void logout()}>로그아웃</button><button className="brand hud-brand" onClick={() => setPage("home")}><span className="brand-mark">R</span><span>RecallNote</span></button><button className="button primary" onClick={openNewRecord}>＋ 새 기록</button></div></header>
+        <header className="topbar"><button type="button" className={`player-hud ${page === "profile" ? "selected" : ""}`} onClick={() => setPage("profile")} aria-label="내 플레이어 프로필 열기"><span className="top-player-sprite"><PlayerSprite /></span><span className="top-player-details"><small>PLAYER · LV.{completedCareerStages + 1}</small><strong>{profile.displayName || "프로필 입력"}</strong><span>기록 {experienceRecords.length} · 단계 {quests.length}</span><i className="player-progress"><b style={{ width: `${completedCareerStages / careerStages.length * 100}%` }} /></i></span><span className="profile-open-mark">↗</span></button><div className="topbar-right"><button className="button secondary" onClick={() => void logout()}>로그아웃</button><button className="brand hud-brand" onClick={() => setPage("launch")}><span className="brand-mark">R</span><span>RecallNote</span></button><button className="button primary" onClick={openNewRecord}>＋ 새 기록</button></div></header>
+        {page !== "launch" && <nav className="hud-nav" aria-label="메뉴">{nav.map(item => <button type="button" key={item.id} aria-current={page === item.id ? "page" : undefined} className={`hud-nav-item ${page === item.id ? "active" : ""}`} onClick={() => item.id === "agent" ? openAgent() : setPage(item.id)}><span aria-hidden="true">{item.icon}</span><span>{item.label}</span>{item.id === "quests" && pending.length > 0 && <span className="menu-badge">{pending.length}</span>}</button>)}</nav>}
       </div>      {(error || notice) && <div className={`notice ${error ? "error" : "success"}`} role={error ? "alert" : "status"}><span>{error || notice}</span><button onClick={() => { setError(""); setNotice("") }}>닫기</button></div>}
       {page === "agent" && <main className="page inner-page agent-page">
         <button className="back-link" onClick={() => setPage("home")}>← 홈</button>
@@ -544,6 +571,20 @@ export default function App() {
           </form>
         </div>
       </main>}
+      {page === "launch" && <main className="launch-page"><NeonStage tagline="내 경험을 기억하고, 커리어로 잇다">
+        <div className="ns-panel launch-grid">
+          <section className="launch-card search" aria-label="빠른 검색">
+            <h2>QUICK SEARCH <small>빠른 검색</small></h2>
+            <form className="search-bar dashboard-search" onSubmit={runSearch}><Icon>{"⌕"}</Icon><input value={query} onChange={event => setQuery(event.target.value)} placeholder="어떤 경험을 탐색할까요?" aria-label="기록 검색" /><button className="search-submit" type="submit">탐색 <span>→</span></button></form>
+            <button type="button" className="launch-link" onClick={() => setPage("home")}>홈 대시보드 · 경력기술서 퀘스트 →</button>
+          </section>
+          <button type="button" className="launch-card city" onClick={() => setPage("nullcity")}>
+            <h2>NULL CITY <small>Null City 접속 · RecallNote 스핀오프</small></h2>
+            <p>RecallNote의 기록이 도시가 되는 게임이에요. 걸어 다니며 기록을 만나고, 영화관에서 지식 그래프를 이어보세요.</p>
+            <span className="launch-enter">▶ ENTER / 접속 ◀</span>
+          </button>
+        </div>
+      </NeonStage></main>}
       {page === "home" && <main className="page home-dashboard">
         <section className="dashboard-search-section"><form className="search-bar dashboard-search" onSubmit={runSearch}><Icon>{"⌕"}</Icon><input value={query} onChange={event => setQuery(event.target.value)} placeholder="어떤 경험을 탐색할까요?" aria-label="기록 검색"/><button className="search-submit" type="submit">탐색 <span>→</span></button></form></section>
 
@@ -603,7 +644,7 @@ export default function App() {
         <section className="learning-saved-section"><div className="learning-section-heading"><div><p className="eyebrow">YOUR NOTES</p><h2>저장한 학습 노트</h2></div><span>{learningNotes.length}개</span></div>{learningNotes.length ? <div className="learning-saved-list">{learningNotes.map(note => <button className="learning-saved-row" key={note.id} onClick={() => setSelectedRecord(note)}><span>✎</span><strong>{note.title}</strong><small>{dateLabel(note.createdAt)}</small><i>열기 →</i></button>)}</div> : <p className="learning-empty-copy">아직 학습 노트가 없습니다. 위 주제 중 하나를 골라 첫 노트를 만들어 보세요.</p>}</section>
       </main>}
 
-      {page === "nullcity" && <main className="nullcity-page"><NullCityGame records={gameRecords} profile={interviewProfile} restoredIds={restoredIds} paused={!!selectedRecord || recordEditor} onFocusChange={setDiveFocus} onSaveRecall={saveRecall} onOpenRecord={id => { const record = records.find(item => item.id === id); if (record) setSelectedRecord(record) }} onExit={() => setPage("home")} onOpenArchive={() => setPage("archive")} /></main>}
+      {page === "nullcity" && <main className="nullcity-page"><NullCityGame records={gameRecords} profile={interviewProfile} restoredIds={restoredIds} paused={!!selectedRecord || recordEditor} onFocusChange={setDiveFocus} onSaveRecall={saveRecall} onOpenRecord={id => { const record = records.find(item => item.id === id); if (record) setSelectedRecord(record) }} onExit={() => setPage("launch")} onOpenArchive={() => setPage("archive")} onOpenKnowledgeMap={() => setPage("world")} /></main>}
       {page === "world" && <main className="page inner-page world-map-page">
         <div className="page-title"><div><p className="eyebrow">EXPLORE YOUR KNOWLEDGE</p><h1>기억의 세계</h1><p>기록과 퀘스트가 연결되며 나만의 지식 지도가 밝혀집니다.</p></div><button className="button secondary" onClick={openImport}>기록 가져오기</button></div>
         <KnowledgeMap records={experienceRecords} quests={quests} projects={worldProjects} onOpenRecord={id => { const record = records.find(item => item.id === id); if (record) setSelectedRecord(record) }} onOpenQuests={() => setPage("quests")} onImport={openImport} />
@@ -612,10 +653,6 @@ export default function App() {
       {page === "studio" && <main className="page inner-page"><div className="page-title"><div><p className="eyebrow">CAREER STATEMENT WORKSPACE</p><h1>경력기술서 작업실</h1><p>작성 단계와 원본 근거를 모아 성과 중심의 Markdown 초안을 만듭니다.</p></div><span className="workshop-stamp">DRAFT WORKSPACE</span></div>{quests.length ? <div className="studio-layout"><section className="studio-main"><label className="field-label">작성 단계<select value={studioQuest} onChange={event => { const quest = quests.find(item => item.id === event.target.value); setStudioQuest(event.target.value); setStudioRecordIds(quest?.recordIds ?? []) }}><option value="">작성 단계를 선택하세요</option>{quests.map(quest => <option value={quest.id} key={quest.id}>{quest.title}</option>)}</select></label>{selectedQuest && <div className="studio-quest-summary"><span className="status-pill active">{selectedQuest.status === "DONE" ? "완료" : "작성 단계"}</span><h2>{selectedQuest.title}</h2><p>{selectedQuest.description}</p></div>}{selectedQuest && <CareerStatementForm fields={careerFields} onChange={setCareerFields} />}<div className="studio-evidence"><div className="plan-heading"><div><strong>근거 기록 선택</strong><small>초안에 포함할 원본 경험을 선택하세요.</small></div><span>{studioRecordIds.length}개 선택</span></div>{experienceRecords.length ? <RecordPages records={experienceRecords} className="evidence-picker">{visible => visible.map(record => <label className="evidence-pick" key={record.id}><input type="checkbox" checked={studioRecordIds.includes(record.id)} onChange={() => toggleStudioRecord(record.id)} /><span className="checkmark">✓</span><span><strong>{record.title}</strong><small>{record.tracks?.join(" · ")}</small><small>{record.contentMarkdown.slice(0, 100)}</small></span><button type="button" className="open-record-link" onClick={event => { event.preventDefault(); setSelectedRecord(record) }}>원문 보기</button></label>)}</RecordPages> : <p className="muted-copy">아직 연결할 기록이 없습니다.</p>}</div><button className="button primary" disabled={!selectedQuest || !studioRecordIds.length} onClick={buildDraft}>근거로 경력기술서 초안 만들기</button></section><aside className="studio-side"><span className="side-spark">✦</span><p className="eyebrow">EVIDENCE FIRST</p><h2>경험을<br />성과 문장으로.</h2><p>기록에서 확인할 수 있는 사실과 직접 보완할 항목을 나눠 초안을 구성합니다. 수치와 역할은 원문을 확인해 채워주세요.</p><ul><li>프로젝트와 담당 역할</li><li>문제와 내가 한 행동</li><li>측정 가능한 결과와 근거</li></ul><button className="button secondary full-width" onClick={() => setPage("quests")}>작성 단계 보기</button><button className="button secondary full-width" onClick={() => setPage("learning")}>학습 주제 살펴보기</button></aside></div> : <EmptyState icon="▧" title="먼저 작성 단계를 만들어주세요" copy="경험 기록에서 경력기술서 작성을 위한 작은 단계를 제안받을 수 있습니다." action={<button className="button primary" onClick={() => setPage("quests")}>작성 단계 만들기</button>} />}{draft && <section className="draft-panel"><div className="draft-toolbar"><div><p className="eyebrow">EDITABLE MARKDOWN</p><h2>경력기술서 초안 편집</h2></div><div className="title-actions"><button className="button secondary" onClick={() => void copyDraft()}>복사</button><button className="button primary" onClick={downloadDraft}>Markdown 내보내기</button></div></div><textarea className="draft-editor" value={draft} onChange={event => setDraft(event.target.value)} aria-label="경력기술서 초안 편집" /><p className="editor-footnote">초안은 현재 브라우저에서만 편집됩니다. 수치와 사실을 원본 기록으로 확인한 뒤 내보내세요.</p></section>}</main>}
     </div>
 
-    <nav className={`inventory-dock ${page === "nullcity" ? "compact" : ""}`} aria-label="게임 메뉴">
-      <div className="inventory-heading"><span>INVENTORY</span><span>메뉴 · {nav.length} SLOTS</span></div>
-      <div className="icon-menu">{nav.map((item, index) => <button type="button" key={item.id} aria-current={page === item.id ? "page" : undefined} className={`icon-menu-item ${page === item.id ? "active" : ""}`} onClick={() => item.id === "agent" ? openAgent() : setPage(item.id)}><span className="slot-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span><span className="menu-icon" aria-hidden="true">{item.icon}</span><span className="menu-label">{item.label}</span>{item.id === "quests" && pending.length > 0 && <span className="menu-badge">{pending.length}</span>}</button>)}</div>
-    </nav>
 
     {recordDetail}
     {recordEditor && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setRecordEditor(false) }}><form className="modal" onSubmit={saveRecord}><button type="button" className="modal-close" aria-label="닫기" onClick={() => setRecordEditor(false)}>×</button><p className="eyebrow">{editingRecord ? "EDIT RECORD" : "NEW RECORD"}</p><h2>{editingRecord ? "기록 수정" : "업무 경험 기록"}</h2><p className="modal-copy">원본 경험은 경력기술서 작성의 근거로 활용됩니다.</p><label className="field-label">제목<input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="예: 검색 전환 개선 프로젝트 회고" required /></label><label className="field-label">내용 <span className="label-hint">Markdown 지원</span><textarea className="large-textarea" value={content} onChange={event => setContent(event.target.value)} placeholder={"상황, 내가 한 일, 결과를 자유롭게 적어보세요.\n\n## 상황\n\n## 내가 한 일\n\n## 결과"} rows={9} required /></label><div className="modal-hint">팁 · 무엇이 문제였고, 어떻게 해결했으며, 결과를 어떻게 확인했는지 적어두면 나중에 다시 찾기 쉽습니다.</div><div className="form-actions"><button type="button" className="button secondary" onClick={() => setRecordEditor(false)}>취소</button><button className="button primary" disabled={busy}>{busy ? "저장 중…" : editingRecord ? "변경 사항 저장" : "기록 저장"}</button></div></form></div>}

@@ -38,7 +38,15 @@ export type NullCityHost = {
   openClinic: () => void
   /** The player left the clinic for the street. */
   leaveClinic: () => void
+  /** The player walked into the cinema; React hides the page chrome. */
+  enterCinema: () => void
+  /** The player went up to MC Cheonra: open the knowledge graph. */
+  openGraph: () => void
+  /** The player left the cinema for the street. */
+  leaveCinema: () => void
+  /** MC Cheonra sent the player to the knowledge graph page. */
+  openKnowledgeMap: () => void
 }
 
 /** Keys used on the Phaser game registry to push React state into the running scenes. */
-export const REGISTRY = { host: "host", records: "records", restored: "restored", paused: "paused", dive: "dive", cityReturnX: "cityReturnX" } as const
+export const REGISTRY = { host: "host", records: "records", restored: "restored", paused: "paused", dive: "dive", cityReturnX: "cityReturnX", cityReturnY: "cityReturnY" } as const

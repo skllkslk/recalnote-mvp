@@ -16,6 +16,19 @@ export function nearestInteractable<T extends Interactable>(x: number, targets: 
   return best
 }
 
+export type Interactable2D = { x: number; y: number; range: number }
+
+/** The closest target within its own range of the point (x, y), or null. Ties go to the earlier target. */
+export function nearestInteractable2D<T extends Interactable2D>(x: number, y: number, targets: T[]): T | null {
+  let best: T | null = null
+  let bestDistance = Infinity
+  for (const target of targets) {
+    const distance = Math.hypot(target.x - x, target.y - y)
+    if (distance <= target.range && distance < bestDistance) { best = target; bestDistance = distance }
+  }
+  return best
+}
+
 /**
  * Groups records by their first track, biggest groups first. At most `max` groups are returned;
  * the overflow is merged into one trailing "기타" group. Always returns at least one (empty) group

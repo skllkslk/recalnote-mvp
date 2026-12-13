@@ -1,5 +1,6 @@
 "use client"
 
+import { NpcSay } from "./NpcSay"
 import { useEffect, useMemo, useRef } from "react"
 import type { GameRecord } from "./bridge"
 import {
@@ -7,6 +8,7 @@ import {
 } from "./interview"
 
 type Props = {
+  portrait?: string
   state: InterviewState
   records: GameRecord[]
   profile: InterviewProfile
@@ -23,7 +25,7 @@ const FLAG_LABEL: [keyof Flags, string][] = [["number", "수치"], ["role", "내
  * to be asked about by searching or at random, answer four questions from the bartender, and read his verdict.
  * Everything here is rule-based; no AI is involved.
  */
-export function InterviewOverlay({ state, records, profile, onUpdate, onSave, onClose }: Props) {
+export function InterviewOverlay({ portrait, state, records, profile, onUpdate, onSave, onClose }: Props) {
   const area = useRef<HTMLTextAreaElement>(null)
   const call = profile.displayName.trim() ? `${profile.displayName.trim()}님` : "손님"
   const byId = useMemo(() => new Map(records.map(record => [record.id, record])), [records])
@@ -116,7 +118,7 @@ export function InterviewOverlay({ state, records, profile, onUpdate, onSave, on
 
       {state.step === "question" && question && <>
         <p className="dive-eyebrow">Q{state.index + 1} / {state.questions.length} · {STAGE_LABEL[question.stage]} · 「{record?.title ?? "삭제된 기록"}」</p>
-        <p className="boss-bubble">{question.text}</p>
+        <NpcSay portrait={portrait} name="마스터">{question.text}</NpcSay>
         <textarea ref={area} value={state.answers[state.index] ?? ""} onChange={event => onUpdate(prev => ({ ...prev, answers: setAt(prev.answers, prev.index, event.target.value) }))} placeholder="편하게 말하듯이 적어보세요…" aria-label="내 답변" />
         <div className="dive-actions">
           <button type="button" className="button secondary" onClick={() => submit(true)}>모르겠어요 (넘어가기)</button>
@@ -126,7 +128,7 @@ export function InterviewOverlay({ state, records, profile, onUpdate, onSave, on
 
       {state.step === "reaction" && question && evaluation && <>
         <p className="dive-eyebrow">Q{state.index + 1} / {state.questions.length} · 마스터의 반응</p>
-        <p className="boss-bubble">{reactionText}</p>
+        <NpcSay portrait={portrait} name="마스터">{reactionText}</NpcSay>
         {!evaluation.flags.short && <ul className="flag-list" aria-label="답변 점검">
           {FLAG_LABEL.map(([key, label]) => <li key={key} className={evaluation.flags[key] ? "ok" : "miss"}>{evaluation.flags[key] ? "✓" : "△"} {label}</li>)}
         </ul>}
@@ -139,7 +141,7 @@ export function InterviewOverlay({ state, records, profile, onUpdate, onSave, on
       {summary && state.step === "summary" && <>
         <p className="dive-eyebrow">VOID BAR // 총평 · {summary.average}/100</p>
         <h2>{summary.title}</h2>
-        <p className="boss-bubble">{summary.line}</p>
+        <NpcSay portrait={portrait} name="마스터">{summary.line}</NpcSay>
         {summary.tips.length > 0 && <><h3>다음엔 이렇게 해봐요</h3><ul className="dive-shards">{summary.tips.map(tip => <li key={tip}>· {tip}</li>)}</ul></>}
         <ul className="interview-recap">
           {state.questions.map((item, index) => <li key={item.id}><b>Q{index + 1} {STAGE_LABEL[item.stage]}</b> · {state.evaluations[index]?.score ?? 0}점<br /><small>{state.evaluations[index]?.reaction}</small></li>)}

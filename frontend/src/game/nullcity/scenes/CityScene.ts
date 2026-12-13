@@ -1,41 +1,45 @@
 import Phaser from "phaser"
-import { COLOR, FONT, GAME_H, GAME_W, GROUND_H, GROUND_TOP, INTERACT_RANGE, MAX_TERMINALS, PAGE_SIZE, TERMINALS_END, WORLD_W } from "../config"
+import { COLOR, FONT, GAME_H, GAME_W, RES, MAX_TERMINALS, PAGE_SIZE } from "../config"
 import { DiveView, GameRecord, NullCityHost, REGISTRY } from "../bridge"
-import { Backdrop } from "../backdrop"
-import { addRain, addScreenFx, glowAt, lowEffects, pulse } from "../fx"
-import { clamp, climbPath, groupRecordsForTerminals, litLevel, nearestInteractable, pageCount, pickShards, terminalX, truncateTitle } from "../logic"
+import { addScreenFx, glowAt, lowEffects, pulse } from "../fx"
+import { clamp, groupRecordsForTerminals, litLevel, nearestInteractable2D, pageCount, pickShards, truncateTitle } from "../logic"
 import { bindPause } from "../pause"
-import { addStreetBuildings } from "../buildings"
-import { addPcCafe, oneWay } from "../pccafe"
-import { Hero } from "../player"
+import { CITY_H, CITY_W, PLAZA, City, addSolid, buildCity } from "../city"
+import { FEET, Walker } from "../walker"
 
 const DIVE_SHARDS = 3
+/** Half zoom puts the 1920 x 1080 city on the 960 x 540 screen. */
+const ZOOM = 0.5
+/** Everything on the city map is sorted by its feet (up to CITY_H); screen-fixed UI sits above all of it. */
+const UI_DEPTH = CITY_H + 1000
 
-/** `top` is the y of the floor the spot stands on; terminals on upper floors can only be used from up there. */
-type Spot = { x: number; range: number; label: string; open: () => void; objects: Phaser.GameObjects.GameObject[]; kind: "npc" | "terminal" | "bar" | "clinic"; top?: number }
+/** `y` is where the spot's object stands (its feet); the player must come within `range` of that point. */
+type Spot = { x: number; y: number; range: number; label: string; open: () => void; objects: Phaser.GameObjects.GameObject[]; kind: "npc" | "terminal" | "bar" | "clinic" | "incubator" | "cinema" }
 type PanelItem = { label: string; sub?: string; onSelect: () => void }
-type PanelModel = { title: string; subtitle?: string; body?: string; items?: PanelItem[]; emptyText?: string; index?: number }
+type PanelModel = { portrait?: string; title: string; subtitle?: string; body?: string; items?: PanelItem[]; emptyText?: string; index?: number }
 type Panel = { model: PanelModel; index: number; container: Phaser.GameObjects.Container; rows: Phaser.GameObjects.Rectangle[] }
 
 const BAR_LABEL = "VOID BAR 입장"
-const CLINIC_LABEL = "사이버 진료실 입장"
-const NOVA_LINES = "안녕, 나는 노바야!\n거리 한가운데 VOID BAR에 가면 마스터가 면접 연습을 도와줘.\n네 기록에서 질문을 골라서, 한 잔 하듯이 편하게 물어봐 줄 거야.\n\n간판에 'BAR'라고 적힌 나무 문 앞에서 E를 눌러 봐."
+const CLINIC_LABEL = "사이버 의원 입장"
+const NOVA_LINES = "안녕, 나는 노바야!\n길 건너 영화관에는 DJ 스님 MC 천라가 있어. 네 기록들을 별처럼 이어서 지식 그래프로 보여준대.\n\nVOID BAR 마스터는 면접 연습을, 의원의 미라 선생님은 고민 상담을 도와줘.\n\n궁금한 곳의 문 앞에서 E를 눌러 봐."
 
-/** Terminal floors cycle through these heights above the street, so the archive is climbed rather than walked. */
-const TERMINAL_LEVELS = [130, 200, 160, 240, 190, 250]
-const NPC_LINES = "여기는 Null City.\n네가 남긴 기록들이 도시 곳곳, 높은 발판 위의 터미널에 잠들어 있어.\n점프해서 올라가 트랙별 터미널에 접속해 봐.\n\n← → / A D 이동 · ↑ / W / Space 점프 · E 상호작용 · Esc 닫기"
+const SPOT_RANGE = 90
+/** The walker and the NPCs are drawn this much larger on the wide street map. */
+const HERO_SCALE = 1.5
+const INCUBATOR_LABEL = "오락실 입장"
+const CINEMA_LABEL = "영화관 입장"
+const NPC_LINES = "여기는 Null City.\n네가 남긴 기록들이 도시 곳곳에 잠들어 있어.\n\n· 오락실: 클로 머신 속 기억 조각을 떠올려 안정화\n· VOID BAR: 면접 연습 · 사이버 의원: 상담\n· 영화관: MC 천라와 지식 그래프\n\n← → ↑ ↓ / WASD 이동 · E 상호작용 · Esc 닫기"
 const textStyle = (size: number, color = "#e6edff"): Phaser.Types.GameObjects.Text.TextStyle => ({ fontFamily: FONT, fontSize: `${size}px`, color, resolution: 2 })
 
 export class CityScene extends Phaser.Scene {
   private host!: NullCityHost
-  private hero!: Hero
-  private backdrop!: Backdrop
+  private hero!: Walker
+  private city!: City
   private calm = false
   private spots: Spot[] = []
   private prompt!: Phaser.GameObjects.Text
   private hud!: Phaser.GameObjects.Text
   private panel: Panel | null = null
-  private climb!: Phaser.Physics.Arcade.StaticGroup
 
   constructor() { super("City") }
 
@@ -46,156 +50,89 @@ export class CityScene extends Phaser.Scene {
     this.spots = []
     this.panel = null
     this.host = this.registry.get(REGISTRY.host) as NullCityHost
-    this.physics.world.setBounds(0, 0, WORLD_W, GAME_H)
-
+    this.physics.world.setBounds(0, 0, CITY_W, CITY_H)
     this.calm = lowEffects()
-    this.backdrop = new Backdrop(this, this.calm)
-    const { barDoorX, clinicDoorX } = addStreetBuildings(this, this.calm)
 
-    const ground = this.add.tileSprite(WORLD_W / 2, GAME_H - GROUND_H / 2, WORLD_W, GROUND_H, "nc-ground")
-    this.physics.add.existing(ground, true)
-    // Wet-street sheen: neon light pooled along the kerb, additive so it brightens the ground below.
-    this.add.tileSprite(WORLD_W / 2, GROUND_TOP + 5, WORLD_W, 10, "nc-wet").setBlendMode(Phaser.BlendModes.ADD).setDepth(2)
-    const platforms = this.physics.add.staticGroup()
-    addPcCafe(this, platforms, this.calm)
-    this.climb = this.physics.add.staticGroup()
+    this.city = buildCity(this, this.calm)
+    this.addNpcs()
+    this.addDoorSpot("bar", this.city.barDoor, BAR_LABEL, () => { this.host.enterBar(); this.scene.start("Bar") })
+    this.addIncubatorSpot()
+    this.addDoorSpot("cinema", this.city.cinemaDoor, CINEMA_LABEL, () => { this.host.enterCinema(); this.scene.start("Cinema") })
+    this.addDoorSpot("clinic", this.city.clinicDoor, CLINIC_LABEL, () => { this.host.enterClinic(); this.scene.start("Clinic") })
 
-    this.addDecor()
-    this.addNpc()
-    if (barDoorX !== null) this.addBarSpot(barDoorX)
-    if (clinicDoorX !== null) this.addClinicSpot(clinicDoorX)
+    // clicking (or tapping) a shop building walks in just like using its door
+    for (const [id, kind] of [["bar", "bar"], ["clinic", "clinic"], ["incubator", "incubator"], ["cinema", "cinema"]] as const) {
+      const spot = this.spots.find(item => item.kind === kind)
+      const image = this.city.buildings[id]
+      if (!spot || !image) continue
+      image.setInteractive({ useHandCursor: true })
+      image.on("pointerover", () => image.setTint(0xe8f0ff))
+      image.on("pointerout", () => image.clearTint())
+      image.on("pointerdown", () => { if (!this.panel) spot.open() })
+    }
 
-    // coming back from the bar, stand at its door rather than at the start of the street
+    // coming back from a building, stand at its door rather than in the plaza
     const returnX = this.registry.get(REGISTRY.cityReturnX) as number | null | undefined
+    const returnY = this.registry.get(REGISTRY.cityReturnY) as number | null | undefined
     this.registry.set(REGISTRY.cityReturnX, null)
-    this.hero = new Hero(this, returnX ?? 140, GROUND_TOP - 70)
-    this.physics.add.collider(this.hero.sprite, ground)
-    this.physics.add.collider(this.hero.sprite, platforms)
-    this.physics.add.collider(this.hero.sprite, this.climb)
+    this.registry.set(REGISTRY.cityReturnY, null)
+    this.hero = new Walker(this, returnX ?? PLAZA.x, (returnY ?? PLAZA.y + 70) - FEET * HERO_SCALE, HERO_SCALE)
+    this.physics.add.collider(this.hero.sprite, this.city.solids)
 
-    const camera = this.cameras.main
-    camera.setBounds(0, 0, WORLD_W, GAME_H)
-    camera.startFollow(this.hero.sprite, true, 0.1, 0.1)
+    // The whole district fits one screen at half zoom, so the camera stays put and the player sees everything.
+    // Screen-fixed UI therefore lives in world space at double size, which lands back at its normal size.
+    this.cameras.main.setZoom(ZOOM * RES).centerOn(CITY_W / 2, CITY_H / 2)
 
-    this.prompt = this.add.text(0, 0, "", textStyle(14, "#d9ff57")).setOrigin(0.5, 1).setDepth(20).setVisible(false)
-    this.hud = this.add.text(16, 12, "", textStyle(14, "#5eead4")).setScrollFactor(0).setDepth(50)
-    this.add.text(16, GAME_H - 28, "← → 이동 · ↑ / Space 점프 · E 상호작용", textStyle(12, "#8e9bb6")).setScrollFactor(0).setDepth(50)
+    this.prompt = this.add.text(0, 0, "", { ...textStyle(14, "#d9ff57"), stroke: "#0a0612", strokeThickness: 4 }).setOrigin(0.5, 1).setScale(1 / ZOOM).setDepth(UI_DEPTH).setVisible(false)
+    this.hud = this.add.text(16 / ZOOM, 12 / ZOOM, "", { ...textStyle(14, "#bff6ff"), backgroundColor: "#0a0f24d0", padding: { x: 8, y: 5 } }).setScale(1 / ZOOM).setDepth(UI_DEPTH + 50)
+    this.add.text(16 / ZOOM, (GAME_H - 30) / ZOOM, "← → ↑ ↓ / WASD 이동 · E 상호작용", { ...textStyle(12, "#bff6ff"), backgroundColor: "#0a0f24d0", padding: { x: 8, y: 4 } }).setScale(1 / ZOOM).setDepth(UI_DEPTH + 50)
 
-    addRain(this, this.calm)
-    addScreenFx(this, this.calm)
+    this.addRain()
+    addScreenFx(this, this.calm, 0.12)
 
-    this.layoutTerminals()
-    for (const key of [REGISTRY.records, REGISTRY.restored]) this.registry.events.on(`changedata-${key}`, this.layoutTerminals, this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      for (const key of [REGISTRY.records, REGISTRY.restored]) this.registry.events.off(`changedata-${key}`, this.layoutTerminals, this)
     })
     bindPause(this)
   }
 
-  update(time: number) {
-    this.backdrop.update(this.cameras.main.scrollX)
-    this.hero.update(time, !!this.panel)
+  update() {
+    this.hero.update(!!this.panel)
+    for (const walker of this.city.walkers) walker.setDepth(walker.y)
 
     if (this.panel) {
       this.updatePanel()
       return
     }
 
-    const heroY = this.hero.sprite.y
-    const reachable = this.spots.filter(item => Math.abs(heroY - ((item.top ?? GROUND_TOP) - 33)) < 56)
-    const spot = nearestInteractable(this.hero.x, reachable)
+    const spot = nearestInteractable2D(this.hero.x, this.hero.feetY, this.spots)
     this.prompt.setVisible(!!spot)
     if (spot) {
-      this.prompt.setText(`[E] ${spot.label}`).setPosition(spot.x, (spot.top ?? GROUND_TOP) - 112)
+      this.prompt.setText(`[E] ${spot.label}`).setPosition(this.hero.x, this.hero.feetY - 125)
       if (this.hero.pressedUse()) spot.open()
     }
   }
 
-  private addDecor() {
-    const sign = this.add.text(300, GROUND_TOP - 180, "NULL CITY", { ...textStyle(44, "#ff2a8a"), fontStyle: "bold" }).setOrigin(0.5).setDepth(-5)
-    this.tweens.add({ targets: sign, alpha: 0.55, duration: 900, yoyo: true, repeat: -1, ease: "Stepped" })
-    glowAt(this, 300, GROUND_TOP - 180, COLOR.magenta, 4.5, 1.4, 0.5, -6)
-    for (let x = 900; x < WORLD_W; x += 640) {
-      this.add.rectangle(x, GROUND_TOP - 70, 6, 140, 0x1a2145).setDepth(-4)
-      const color = x % 1280 ? COLOR.cyan : COLOR.magenta
-      const lamp = this.add.rectangle(x, GROUND_TOP - 144, 36, 6, color).setDepth(-4)
-      pulse(this, lamp, 0.6, 1400 + (x % 5) * 200, this.calm)
-      glowAt(this, x, GROUND_TOP - 140, color, 1.6, 1.6, 0.35, -5)
-      glowAt(this, x, GROUND_TOP + 2, color, 3, 0.5, 0.4, 3) // light pool on the street
-    }
+  /** An invisible footprint so nobody walks through a stationary NPC or a booth. */
+  private blockAt(x: number, y: number, w: number, h: number) {
+    return addSolid(this, this.city.solids, x, y, w, h)
   }
 
-  private addNpc() {
-    const npc = this.add.image(380, GROUND_TOP, "nc-npc").setOrigin(0.5, 1).setDepth(4)
-    glowAt(this, 380, GROUND_TOP - 4, COLOR.amber, 1.4, 0.4, 0.4, 3)
+  /** ECHO and NOVA stand in the plaza and face each other. MC Cheonra DJs inside the cinema. */
+  private addNpcs() {
+    const echoX = 640, echoY = 510 // on the pavement beside the bar
+    const echo = this.add.image(echoX, echoY, "nc-npc").setOrigin(0.5, 1).setScale(HERO_SCALE).setDepth(echoY)
     this.spots.push({
-      kind: "npc", x: npc.x, range: INTERACT_RANGE, label: "ECHO와 대화", objects: [npc],
-      open: () => this.openPanel({ title: "ECHO", subtitle: "도시 안내 AI", body: NPC_LINES }),
+      kind: "npc", x: echoX, y: echoY, range: SPOT_RANGE, label: "ECHO와 대화", objects: [echo, this.blockAt(echoX, echoY - 6, 36, 14)],
+      open: () => this.openPanel({ portrait: "nc-npc", title: "ECHO", subtitle: "도시 안내 AI", body: NPC_LINES }),
     })
 
-    // NOVA stands beside ECHO, facing him, and points visitors to the bar.
-    const nova = this.add.sprite(452, GROUND_TOP, "nc-woman-0").setOrigin(0.5, 1).setDepth(4).setFlipX(true)
+    const novaX = PLAZA.x - 50, novaY = PLAZA.y + 36
+    const nova = this.add.sprite(novaX, novaY, "nc-woman-0").setOrigin(0.5, 1).setScale(HERO_SCALE).setDepth(novaY).setFlipX(true)
     nova.anims.play("nc-woman-idle", true)
-    glowAt(this, 452, GROUND_TOP - 4, COLOR.magenta, 1.2, 0.4, 0.3, 3)
     this.spots.push({
-      kind: "npc", x: nova.x, range: 56, label: "NOVA와 대화", objects: [nova],
-      open: () => this.openPanel({ title: "NOVA", subtitle: "거리 안내원", body: NOVA_LINES }),
+      kind: "npc", x: novaX, y: novaY, range: SPOT_RANGE - 22, label: "NOVA와 대화", objects: [nova, this.blockAt(novaX, novaY - 6, 36, 14)],
+      open: () => this.openPanel({ portrait: "nc-woman-0", title: "NOVA", subtitle: "거리 안내원", body: NOVA_LINES }),
     })
-  }
-
-  /** Rebuilds the archive terminals from the records React pushed into the registry. */
-  private layoutTerminals() {
-    this.spots = this.spots.filter(spot => {
-      if (spot.kind !== "terminal") return true
-      spot.objects.forEach(object => object.destroy())
-      return false
-    })
-    const records = (this.registry.get(REGISTRY.records) ?? []) as GameRecord[]
-    const restored = new Set((this.registry.get(REGISTRY.restored) ?? []) as string[])
-    const groups = groupRecordsForTerminals(records, MAX_TERMINALS)
-
-    // Each terminal stands on its own floor; stepping platforms lead up to it from the street.
-    this.climb.clear(true, true)
-    const floors = groups.map((_, index) => ({ x: terminalX(index, groups.length, 760, TERMINALS_END), level: TERMINAL_LEVELS[index % TERMINAL_LEVELS.length] }))
-    for (const step of climbPath(floors, 500)) {
-      const y = GROUND_TOP - step.level + 7
-      if (step.floor) for (const dx of [-48, 48]) oneWay(this.climb, step.x + dx, y, "nc-platform").setDepth(3)
-      else oneWay(this.climb, step.x, y, "nc-platform").setDepth(3)
-    }
-
-    groups.forEach((group, index) => {
-      const x = floors[index].x
-      const top = GROUND_TOP - floors[index].level
-      // Terminals start dormant (cool, dim) and warm to gold as the player restores their memories.
-      const lit = litLevel(group.records, restored)
-      const color = lit >= 1 ? 0xffd35a : lit > 0 ? 0x9ad8c0 : COLOR.cyan
-      const terminal = this.add.image(x, top, "nc-terminal").setOrigin(0.5, 1).setScale(1.5).setDepth(4)
-      if (lit > 0) terminal.setTint(color)
-      const status = !group.records.length ? "" : lit >= 1 ? "  ✓ 복구됨" : lit > 0 ? "  · 복구 중" : "  · 잠든 기억"
-      const tag = this.add.text(x, top - 70, `${group.label} · ${group.records.length}${status}`, textStyle(13, lit >= 1 ? "#ffd35a" : lit > 0 ? "#9ad8c0" : "#5eead4")).setOrigin(0.5, 1).setDepth(4)
-      const halo = glowAt(this, x, top - 34, color, 1.3 + lit * 0.5, 1.3 + lit * 0.5, 0.18 + lit * 0.5, 3)
-      const pool = glowAt(this, x, top + 2, color, 2.2, 0.45, 0.2 + lit * 0.35, 3)
-      if (lit < 1) { pulse(this, tag, 0.65, 1100, this.calm); pulse(this, halo, 0.1, 1500, this.calm) }
-      const diveItem: PanelItem[] = group.records.length ? [{
-        label: "◈ 기억 배양실 — 이 주제의 기억 조각 3개를 안정화",
-        sub: "FOCUS",
-        onSelect: () => this.previewDive(group.label, group.records, 0),
-      }] : []
-      this.spots.push({
-        kind: "terminal", x, top, range: INTERACT_RANGE, label: `${group.label} 접속`, objects: [terminal, tag, halo, pool],
-        open: () => this.openPanel({
-          title: `ARCHIVE // ${group.label}`,
-          subtitle: `${group.records.length}개의 기록 · 복구한 기억 ${group.records.filter(record => restored.has(record.id)).length}개`,
-          emptyText: "저장된 기록이 없습니다.\n'내 경험'에서 기록을 추가하거나 가져와 보세요.",
-          items: [...diveItem, ...group.records.map(record => ({
-            label: `${restored.has(record.id) ? "✓ " : ""}${truncateTitle(record.title, 38)}`,
-            sub: record.tracks?.slice(1).join(" · "),
-            onSelect: () => this.host.openRecord(record.id),
-          }))],
-        }),
-      })
-    })
-    this.hud.setText(`NULL CITY  //  기록 ${records.length}건  ·  복구한 기억 ${restored.size}건`)
   }
 
   /** Shows the shards a dive on this topic would restore. The player can re-roll before committing. */
@@ -203,43 +140,62 @@ export class CityScene extends Phaser.Scene {
     const restored = new Set((this.registry.get(REGISTRY.restored) ?? []) as string[])
     const shards = pickShards(records, DIVE_SHARDS, seed, restored)
     this.openPanel({
-      title: `INCUBATOR // ${topic}`,
-      subtitle: "원본은 배양실 안에서 기억을 먼저 떠올린 뒤에 열 수 있어요",
+      title: `ARCADE // ${topic}`,
+      subtitle: "원본은 오락실에서 기억을 먼저 떠올린 뒤에 열 수 있어요",
       index: 0,
       items: [
-        { label: "▶ 배양실 입장", sub: `${shards.length}개 조각 · 약 15분`, onSelect: () => this.startDive(topic, shards) },
+        { label: "▶ 오락실 입장", sub: `${shards.length}개 조각 · 약 15분`, onSelect: () => this.startDive(topic, shards) },
         { label: "↻ 다른 조각 뽑기", onSelect: () => this.previewDive(topic, records, seed + 1) },
         ...shards.map(record => ({ label: `◇ ${truncateTitle(record.title, 36)}`, sub: record.createdAt.slice(0, 7), onSelect: () => undefined })),
       ],
     })
   }
 
-  private addClinicSpot(x: number) {
+  /** Remembers where to put the player back when they return from a building or a dive. */
+  private rememberPlace(x: number, y: number) {
+    this.registry.set(REGISTRY.cityReturnX, x)
+    this.registry.set(REGISTRY.cityReturnY, y)
+  }
+
+  private addDoorSpot(kind: "bar" | "clinic" | "cinema", door: { x: number; y: number }, label: string, enter: () => void) {
     this.spots.push({
-      kind: "clinic", x, range: INTERACT_RANGE, label: CLINIC_LABEL, objects: [],
+      kind, x: door.x, y: door.y, range: SPOT_RANGE, label, objects: [],
+      open: () => { this.rememberPlace(door.x, door.y); enter() },
+    })
+  }
+
+  /** The incubator's door: pick which topic's memories to dive into, the same choice the archive kiosks offer. */
+  private addIncubatorSpot() {
+    const door = this.city.incubatorDoor
+    this.spots.push({
+      kind: "incubator", x: door.x, y: door.y, range: SPOT_RANGE, label: INCUBATOR_LABEL, objects: [],
       open: () => {
-        this.registry.set(REGISTRY.cityReturnX, x)
-        this.host.enterClinic()
-        this.scene.start("Clinic")
+        const records = (this.registry.get(REGISTRY.records) ?? []) as GameRecord[]
+        const groups = groupRecordsForTerminals(records, MAX_TERMINALS).filter(group => group.records.length)
+        this.openPanel({
+          title: "오락실 // ARCADE",
+          subtitle: "기억 조각을 안정화할 주제를 고르세요",
+          emptyText: "플레이할 기록이 없습니다.\n'내 경험'에서 기록을 추가하거나 가져와 보세요.",
+          items: groups.map(group => ({ label: `◈ ${group.label}`, sub: `${group.records.length}개 기록`, onSelect: () => this.previewDive(group.label, group.records, 0) })),
+        })
       },
     })
   }
 
-  private addBarSpot(x: number) {
-    this.spots.push({
-      kind: "bar", x, range: INTERACT_RANGE, label: BAR_LABEL, objects: [],
-      open: () => {
-        this.registry.set(REGISTRY.cityReturnX, x)
-        this.host.enterBar()
-        this.scene.start("Bar")
-      },
-    })
+  /** Rain over the whole city, drawn in world space so it survives the camera zoom. */
+  private addRain() {
+    this.add.particles(0, -30, "nc-drop", {
+      emitZone: { type: "random", source: new Phaser.Geom.Rectangle(0, 0, CITY_W + 200, 1) },
+      angle: { min: 99, max: 103 }, speed: { min: 900, max: 1100 }, lifespan: 1400, rotate: 11, scale: 2,
+      alpha: { start: 0.35, end: 0.1 }, frequency: this.calm ? 40 : 14, blendMode: "ADD",
+    }).setDepth(UI_DEPTH - 20)
   }
 
   private startDive(topic: string, shards: GameRecord[]) {
     const view: DiveView = { topic, startedAt: Date.now(), shards: shards.map(record => ({ id: record.id, title: record.title, restored: false })) }
     this.registry.set(REGISTRY.dive, view)
     this.closePanel()
+    this.rememberPlace(this.hero.x, this.hero.feetY)
     this.host.beginDive(topic, shards.map(record => record.id))
     this.scene.start("Memory")
   }
@@ -249,7 +205,7 @@ export class CityScene extends Phaser.Scene {
     this.prompt.setVisible(false)
     const x = (GAME_W - 700) / 2
     const y = (GAME_H - 380) / 2
-    const container = this.add.container(0, 0).setScrollFactor(0).setDepth(100)
+    const container = this.add.container(0, 0).setScale(1 / ZOOM).setDepth(UI_DEPTH + 100)
     container.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.55).setOrigin(0))
     container.add(this.add.rectangle(x, y, 700, 380, COLOR.panel, 0.97).setOrigin(0).setStrokeStyle(2, COLOR.cyan))
     container.add(this.add.text(x + 24, y + 16, model.title, { ...textStyle(20, "#d9ff57"), fontStyle: "bold" }))
@@ -271,7 +227,15 @@ export class CityScene extends Phaser.Scene {
     const y = (GAME_H - 380) / 2
     const items = model.items
     if (!items) {
-      container.add(this.add.text(x + 24, y + 84, model.body ?? "", { ...textStyle(16), wordWrap: { width: 650 }, lineSpacing: 8 }))
+      const hasPortrait = !!model.portrait && this.textures.exists(model.portrait)
+      if (hasPortrait) { // head and shoulders of the speaker in a frame beside the text
+        container.add(this.add.rectangle(x + 24, y + 84, 156, 150, 0x16203c).setOrigin(0).setStrokeStyle(3, COLOR.cyan))
+        const face = this.add.image(x + 102, y + 90, model.portrait!).setOrigin(0.5, 0).setScale(3.1)
+        const source = this.textures.get(model.portrait!).getSourceImage()
+        face.setCrop(0, 0, source.width, 46)
+        container.add(face)
+      }
+      container.add(this.add.text(x + (hasPortrait ? 204 : 24), y + 84, model.body ?? "", { ...textStyle(16), wordWrap: { width: hasPortrait ? 470 : 650 }, lineSpacing: 8 }))
       container.add(this.add.text(x + 24, y + 350, "Esc / E 닫기", textStyle(12, "#8e9bb6")))
       return
     }

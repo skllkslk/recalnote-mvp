@@ -7,6 +7,8 @@ import { DiveOverlay } from "./DiveOverlay"
 import { DiveSession, RecallEntry, buildRecallEntry, newSession } from "./dive"
 import { ClinicOverlay } from "./ClinicOverlay"
 import { ClinicState, buildChart, newClinic } from "./clinic"
+import { npcPortrait } from "./NpcSay"
+import { GraphOverlay } from "./GraphOverlay"
 import { InterviewOverlay } from "./InterviewOverlay"
 import { InterviewProfile, InterviewState, buildInterviewEntry, newInterview } from "./interview"
 import { REGISTRY, type DiveView, type GameRecord } from "./bridge"
@@ -26,9 +28,10 @@ type Props = {
   onFocusChange: (focus: boolean) => void
   onExit: () => void
   onOpenArchive: () => void
+  onOpenKnowledgeMap: () => void
 }
 
-export default function NullCityGame({ records, profile, restoredIds, paused, onOpenRecord, onSaveRecall, onFocusChange, onExit, onOpenArchive }: Props) {
+export default function NullCityGame({ records, profile, restoredIds, paused, onOpenRecord, onSaveRecall, onFocusChange, onExit, onOpenArchive, onOpenKnowledgeMap }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Phaser.Game | null>(null)
   const [session, setSession] = useState<DiveSession | null>(null)
@@ -36,8 +39,10 @@ export default function NullCityGame({ records, profile, restoredIds, paused, on
   const [inBar, setInBar] = useState(false)
   const [clinic, setClinic] = useState<ClinicState | null>(null)
   const [inClinic, setInClinic] = useState(false)
-  const latest = useRef({ records, profile, restoredIds, paused, onOpenRecord, onSaveRecall })
-  useEffect(() => { latest.current = { records, profile, restoredIds, paused, onOpenRecord, onSaveRecall } })
+  const [graphOpen, setGraphOpen] = useState(false)
+  const [inCinema, setInCinema] = useState(false)
+  const latest = useRef({ records, profile, restoredIds, paused, onOpenRecord, onSaveRecall, onOpenKnowledgeMap })
+  useEffect(() => { latest.current = { records, profile, restoredIds, paused, onOpenRecord, onSaveRecall, onOpenKnowledgeMap } })
 
   useEffect(() => {
     const stage = stageRef.current
@@ -61,6 +66,10 @@ export default function NullCityGame({ records, profile, restoredIds, paused, on
         enterClinic: () => setInClinic(true),
         openClinic: () => setClinic(prev => prev ?? newClinic(Date.now())),
         leaveClinic: () => { setInClinic(false); setClinic(null) },
+        enterCinema: () => setInCinema(true),
+        openGraph: () => setGraphOpen(true),
+        leaveCinema: () => { setInCinema(false); setGraphOpen(false) },
+        openKnowledgeMap: () => latest.current.onOpenKnowledgeMap(),
       },
     })
     gameRef.current = game
@@ -93,10 +102,10 @@ export default function NullCityGame({ records, profile, restoredIds, paused, on
     registry.set(REGISTRY.dive, view)
   }, [topic, startedAt, shardKey, restoredKey])
 
-  useEffect(() => { onFocusChange(session !== null || inBar || inClinic) }, [session, inBar, inClinic, onFocusChange])
+  useEffect(() => { onFocusChange(session !== null || inBar || inClinic || inCinema) }, [session, inBar, inClinic, inCinema, onFocusChange])
   useEffect(() => () => onFocusChange(false), [onFocusChange])
 
-  const overlayOpen = (!!session && session.step !== "idle") || interview !== null || clinic !== null
+  const overlayOpen = (!!session && session.step !== "idle") || interview !== null || clinic !== null || graphOpen
   useEffect(() => { gameRef.current?.registry.set(REGISTRY.paused, paused || overlayOpen) }, [paused, overlayOpen])
 
   const save = useCallback(async (finished: DiveSession) => {
@@ -152,7 +161,7 @@ export default function NullCityGame({ records, profile, restoredIds, paused, on
     <div className="nullcity-bar">
       <button type="button" className="button secondary" onClick={toggleFullscreen}>전체화면</button>
       {!session && <button type="button" className="button secondary" onClick={onOpenArchive}>게임 없이 기록 보기</button>}
-      <button type="button" className="button secondary" onClick={session ? () => setSession(null) : onExit}>{session ? "배양 중단" : "나가기"}</button>
+      <button type="button" className="button secondary" onClick={session ? () => setSession(null) : onExit}>{session ? "플레이 중단" : "나가기"}</button>
     </div>
     <div ref={stageRef} className="nullcity-stage" role="application" aria-label="Null City 게임 화면. 방향키로 이동하고 Space로 점프하며 E로 상호작용합니다." />
     {session && <DiveOverlay
@@ -164,6 +173,7 @@ export default function NullCityGame({ records, profile, restoredIds, paused, on
       onLeave={() => setSession(null)}
     />}
     {interview && <InterviewOverlay
+      portrait={npcPortrait(gameRef.current, "nc-boss-0")}
       state={interview}
       records={records}
       profile={profile}
@@ -171,7 +181,15 @@ export default function NullCityGame({ records, profile, restoredIds, paused, on
       onSave={() => void saveInterview(interview)}
       onClose={() => setInterview(null)}
     />}
+    {graphOpen && <GraphOverlay
+      portrait={npcPortrait(gameRef.current, "nc-monk-0")}
+      records={records}
+      onSaveEntry={entry => latest.current.onSaveRecall(entry)}
+      onOpenMap={() => latest.current.onOpenKnowledgeMap()}
+      onClose={() => setGraphOpen(false)}
+    />}
     {clinic && <ClinicOverlay
+      portrait={npcPortrait(gameRef.current, "nc-doctor-0")}
       state={clinic}
       records={records}
       profile={profile}

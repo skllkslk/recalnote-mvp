@@ -100,3 +100,80 @@ export function drawRogue(g: Phaser.GameObjects.Graphics, p: RoguePalette, pose:
     r(14, armY - 3, 1, 1, 0xffffff)
   }
 }
+
+export type CatPalette = {
+  fur: number; stripe: number; belly: number; ear: number; eye: number; nose: number
+  jacket: number; scarf: number; belt: number; legs: number; blade: number | null
+}
+
+/** An orange tabby in a navy jacket and magenta scarf: the player. */
+export const CAT_PALETTE: CatPalette = {
+  fur: 0xf2a444, stripe: 0xb8641a, belly: 0xfff4e0, ear: 0xff8aa8, eye: 0xd9ff57, nose: 0xff6a8a,
+  jacket: 0x1a2146, scarf: 0xff2a8a, belt: 0x22e8ff, legs: 0xc47a26, blade: 0xdfe7ff,
+}
+
+/**
+ * The same 16 x 22 frame as `drawRogue`, but properly a cat: a round furry head with tall triangular ears,
+ * forehead stripes, big slit-pupil eyes, a white muzzle with a pink nose, whiskers, white paws and a long striped
+ * tail curling up behind. It still wears a little jacket and scarf.
+ */
+export function drawCat(g: Phaser.GameObjects.Graphics, p: CatPalette, pose: RoguePose) {
+  const r = (x: number, y: number, w: number, h: number, color: number) => {
+    g.fillStyle(color, 1)
+    g.fillRect(x * ROGUE_SCALE, (y + TOP) * ROGUE_SCALE, w * ROGUE_SCALE, h * ROGUE_SCALE)
+  }
+  const b = pose.bob
+  const lift = pose.scarfLift
+
+  // long striped tail, tipped in white
+  r(2, 14, 2, 1, p.fur)
+  r(1, 12, 2, 2, p.fur); r(1, 13, 1, 1, p.stripe)
+  r(0, 9 - lift, 2, 3 + lift, p.fur); r(0, 11 - lift, 2, 1, p.stripe); r(0, 9 - lift, 2, 1, p.stripe)
+  r(0, 8 - lift, 2, 1, p.belly)
+
+  // legs, with white paws instead of boots
+  for (const leg of pose.legs) r(leg[0], leg[1], leg[2], leg[3], p.legs)
+  for (const boot of pose.boots) { r(boot[0], boot[1], boot[2], boot[3], p.belly); r(boot[0], boot[1] + boot[3] - 1, boot[2], 1, 0xd9c8b0) }
+
+  // jacket, belt, back arm
+  r(4, 9 - b, 8, 5, p.jacket)
+  r(4, 13 - b, 8, 1, p.belt)
+  r(3, 10 - b, 1, 4, p.jacket)
+  r(3, 14 - b, 1, 1, p.fur)
+  r(4, 8 - b, 8, 1, p.scarf)
+
+  // tall pointed ears with pink insides
+  r(3, -2 - b, 1, 1, p.fur); r(3, -1 - b, 2, 1, p.fur); r(3, 0 - b, 3, 1, p.fur); r(4, -1 - b, 1, 1, p.ear); r(4, 0 - b, 1, 1, p.ear)
+  r(12, -2 - b, 1, 1, p.fur); r(11, -1 - b, 2, 1, p.fur); r(10, 0 - b, 3, 1, p.fur); r(11, -1 - b, 1, 1, p.ear); r(11, 0 - b, 1, 1, p.ear)
+
+  // round furry head with chubby cheeks and forehead stripes
+  r(5, 0 - b, 5, 1, p.fur)
+  r(3, 1 - b, 10, 6, p.fur)
+  r(2, 4 - b, 1, 2, p.fur); r(13, 4 - b, 1, 2, p.fur)
+  r(5, 7 - b, 6, 1, p.belly)
+  r(6, 1 - b, 1, 2, p.stripe); r(8, 1 - b, 1, 2, p.stripe); r(10, 1 - b, 1, 2, p.stripe)
+  r(3, 4 - b, 1, 1, p.stripe); r(12, 4 - b, 1, 1, p.stripe)
+
+  // big eyes with slit pupils
+  r(4, 3 - b, 3, 2, p.eye); r(9, 3 - b, 3, 2, p.eye)
+  r(5, 3 - b, 1, 2, 0x0a0a1a); r(10, 3 - b, 1, 2, 0x0a0a1a)
+  r(4, 3 - b, 1, 1, 0xffffff); r(9, 3 - b, 1, 1, 0xffffff)
+
+  // white muzzle, pink nose, mouth and whiskers
+  r(6, 5 - b, 4, 2, p.belly)
+  r(7, 5 - b, 2, 1, p.nose)
+  r(8, 6 - b, 1, 1, 0x6a3a2a); r(7, 6 - b, 1, 1, 0xd9c8b0); r(9, 6 - b, 1, 1, 0xd9c8b0)
+  r(0, 5 - b, 3, 1, 0xffffff); r(0, 7 - b, 3, 1, 0xffffff)
+  r(13, 5 - b, 3, 1, 0xffffff); r(13, 7 - b, 3, 1, 0xffffff)
+
+  // front arm with a furry paw, and the dagger
+  const armY = 10 - b + pose.arm
+  r(12, armY, 1, 4, p.jacket)
+  r(12, armY + 4, 1, 1, p.belly)
+  if (p.blade !== null) {
+    r(13, armY + 3, 1, 2, 0x6a4a1a)
+    r(13, armY + 2, 2, 1, 0xffd35a)
+    r(14, armY - 2, 1, 4, p.blade)
+    r(14, armY - 3, 1, 1, 0xffffff)
+  }
+}

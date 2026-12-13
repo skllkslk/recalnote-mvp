@@ -24,33 +24,34 @@ export function drawDoctor(g: Phaser.GameObjects.Graphics, bob: 0 | 1) {
     g.fillStyle(color, alpha)
     g.fillRect(x * S, (y + top) * S, w * S, h * S)
   }
-  const hair = 0xc8bcf0, hairLight = 0xe8e0ff, skin = 0xf2c8a8, coat = 0xf4f8ff, teal = 0x2a8a9a, cyan = 0x22e8ff, steel = 0x2a3a4a
+  const hair = 0x14141f, skin = 0xdfe8f4, dress = 0xf6f8ff, lace = 0xcfdcf0, veil = 0xeef4ff, glow = 0x7ae8ff, bloom = 0xa8d8ff
   const b = bob
 
-  r(5, 18, 3, 4, steel); r(9, 18, 3, 4, steel)
-  // long hair behind the shoulders
+  // long black hair behind the veil and shoulders
   r(3, 1 - b, 10, 3, hair)
-  r(2, 3 - b, 2, 10, hair); r(12, 3 - b, 2, 10, hair)
-  r(5, 1 - b, 4, 1, hairLight)
-  // coat, teal top, lapels, stethoscope, badge, arms
-  r(3, 10 - b, 10, 8, coat)
-  r(6, 10 - b, 4, 4, teal)
-  r(5, 10 - b, 1, 5, coat); r(10, 10 - b, 1, 5, coat)
-  r(5, 10 - b, 1, 5, steel); r(10, 10 - b, 1, 5, steel); r(6, 15 - b, 4, 1, steel); r(7, 16 - b, 2, 2, 0xc0c8d0)
-  r(10, 13 - b, 2, 1, cyan)
-  r(1, 11 - b, 2, 6, coat); r(13, 11 - b, 2, 6, coat)
-  r(1, 17 - b, 2, 1, skin); r(13, 17 - b, 2, 1, skin)
-  // neck, face, glasses, eyes, smile, earpiece
+  r(2, 3 - b, 2, 11, hair); r(12, 3 - b, 2, 11, hair)
+  // the gown: long and tattered, ending in a ragged hem with no feet showing
+  r(3, 10 - b, 10, 8, dress); r(2, 17, 12, 4, dress)
+  r(2, 21, 2, 1, dress); r(5, 21, 2, 1, dress); r(8, 21, 1, 1, dress); r(11, 21, 3, 1, dress)
+  r(4, 17, 8, 1, lace); r(2, 19, 12, 1, lace, 0.7)
+  r(5, 10 - b, 6, 3, lace); r(7, 10 - b, 2, 3, dress); r(6, 13 - b, 4, 1, lace)
+  r(7, 13 - b, 2, 1, glow)
+  // sleeves, pale hands holding a bouquet of ghostly blue flowers
+  r(1, 11 - b, 2, 5, dress); r(13, 11 - b, 2, 5, dress)
+  r(1, 16 - b, 2, 1, skin); r(13, 16 - b, 2, 1, skin)
+  r(0, 14 - b, 4, 3, bloom); r(1, 13 - b, 2, 1, 0xffffff); r(0, 15 - b, 1, 1, 0xffffff); r(3, 16 - b, 1, 1, 0x4a8a6a)
+  // neck and a deathly pale face: hollow eyes with a faint glow, violet lips, a tear
   r(7, 9 - b, 2, 1, skin)
   r(4, 4 - b, 8, 5, skin)
-  r(4, 5 - b, 4, 1, cyan); r(4, 7 - b, 4, 1, cyan); r(4, 5 - b, 1, 3, cyan); r(7, 5 - b, 1, 3, cyan)
-  r(8, 5 - b, 4, 1, cyan); r(8, 7 - b, 4, 1, cyan); r(8, 5 - b, 1, 3, cyan); r(11, 5 - b, 1, 3, cyan)
-  r(5, 6 - b, 2, 1, 0x1c3a4a); r(9, 6 - b, 2, 1, 0x1c3a4a)
-  r(7, 8 - b, 2, 1, 0xc04a5a)
-  r(12, 6 - b, 1, 2, cyan)
-  // side-swept bangs drawn last
-  r(4, 3 - b, 6, 2, hair); r(10, 3 - b, 2, 1, hair); r(4, 4 - b, 1, 1, hair)
-  r(5, 3 - b, 2, 1, hairLight)
+  r(4, 7 - b, 2, 1, 0xbcd0ea); r(10, 7 - b, 2, 1, 0xbcd0ea)
+  r(5, 5 - b, 2, 3, 0x0a0a14); r(9, 5 - b, 2, 3, 0x0a0a14)
+  r(6, 6 - b, 1, 1, glow); r(10, 6 - b, 1, 1, glow)
+  r(5, 8 - b, 1, 1, glow, 0.8)
+  r(7, 8 - b, 2, 1, 0x6a4a8a)
+  // veil over the head and sheer to the shoulders, with a crown of pale flowers
+  r(3, 0 - b, 10, 2, veil, 0.92); r(2, 2 - b, 2, 13, veil, 0.55); r(12, 2 - b, 2, 13, veil, 0.55)
+  r(4, 3 - b, 8, 1, hair); r(4, 4 - b, 1, 1, hair); r(11, 4 - b, 1, 1, hair)
+  r(4, 1 - b, 1, 1, bloom); r(6, 0 - b, 1, 1, 0xffffff); r(8, 1 - b, 1, 1, bloom); r(10, 0 - b, 1, 1, 0xffffff); r(11, 1 - b, 1, 1, bloom)
 }
 
 /** The clinic's furniture, wall layers, door, scanner, a holographic body and Dr. Mira. All drawn in code. */

@@ -1,5 +1,7 @@
 export const GAME_W = 960
 export const GAME_H = 540
+/** The canvas is drawn at RES x the logical 960 x 540 so sprites, buildings and text stay sharp when the stage is enlarged. */
+export const RES = 2
 export const WORLD_W = 5000
 /** Archive terminals stay west of this x so the PC cafe district at the east end has the street to itself. */
 export const TERMINALS_END = 3840

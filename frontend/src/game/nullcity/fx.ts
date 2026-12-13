@@ -19,7 +19,8 @@ export function pulse(scene: Phaser.Scene, target: Phaser.GameObjects.GameObject
 }
 
 /** Rain falling past the camera plus ripples on the street. Screen-space, so it never scrolls with the world. */
-export function addRain(scene: Phaser.Scene, calm: boolean) {
+/** Rain across the screen. `topDown` draws it over everything and skips the splash line that only suits a side view. */
+export function addRain(scene: Phaser.Scene, calm: boolean, topDown = false) {
   const rain = scene.add.particles(-100, -24, "nc-drop", {
     emitZone: { type: "random", source: new Phaser.Geom.Rectangle(0, 0, GAME_W + 200, 1) },
     angle: { min: 99, max: 103 },
@@ -30,7 +31,8 @@ export function addRain(scene: Phaser.Scene, calm: boolean) {
     frequency: calm ? 22 : 9,
     blendMode: "ADD",
   })
-  rain.setScrollFactor(0).setDepth(40)
+  rain.setScrollFactor(0).setDepth(topDown ? 100000 : 40)
+  if (topDown) return
   const splash = scene.add.particles(0, GROUND_TOP, "nc-dot", {
     emitZone: { type: "random", source: new Phaser.Geom.Rectangle(0, 0, GAME_W, 1) },
     speedX: { min: -40, max: 40 },
@@ -47,12 +49,12 @@ export function addRain(scene: Phaser.Scene, calm: boolean) {
 }
 
 /** Whole-screen bloom and vignette. WebGL only; any failure leaves the plain scene untouched. */
-export function addScreenFx(scene: Phaser.Scene, calm: boolean) {
+export function addScreenFx(scene: Phaser.Scene, calm: boolean, vignette = 0.28) {
   if (scene.renderer.type !== Phaser.WEBGL) return
   try {
     const camera = scene.cameras.main
     if (!calm) Phaser.Actions.AddEffectBloom(camera, { threshold: 0.85, blurRadius: 2, blendAmount: 0.45 })
-    camera.filters.external.addVignette(0.5, 0.5, 0.8, 0.28)
+    camera.filters.external.addVignette(0.5, 0.5, 0.8, vignette)
   } catch (error) {
     console.warn("Null City: screen effects disabled", error)
   }

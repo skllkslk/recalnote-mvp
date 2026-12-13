@@ -1,11 +1,13 @@
 "use client"
 
+import { NpcSay } from "./NpcSay"
 import { useEffect, useMemo, useRef } from "react"
 import type { GameRecord } from "./bridge"
 import { AREAS, ClinicState, DUES, MIN_CLINIC_ANSWER, buildClinicQuestions, diagnose, reactToAnswer } from "./clinic"
 import { InterviewProfile, searchRecords } from "./interview"
 
 type Props = {
+  portrait?: string
   state: ClinicState
   records: GameRecord[]
   profile: InterviewProfile
@@ -21,7 +23,7 @@ const MAX_AREAS = 3
  * pick what to talk about, answer four questions (symptom, cause, suggestion, prescription), and read the chart.
  * Everything here is rule-based; no AI is involved.
  */
-export function ClinicOverlay({ state, records, profile, onUpdate, onSave, onClose }: Props) {
+export function ClinicOverlay({ portrait, state, records, profile, onUpdate, onSave, onClose }: Props) {
   const area = useRef<HTMLTextAreaElement>(null)
   const call = profile.displayName.trim() ? `${profile.displayName.trim()}님` : "환자분"
   const byId = useMemo(() => new Map(records.map(record => [record.id, record])), [records])
@@ -90,7 +92,7 @@ export function ClinicOverlay({ state, records, profile, onUpdate, onSave, onClo
 
       {state.step === "question" && question && <>
         <p className="dive-eyebrow">문진 {state.index + 1} / {state.questions.length} · {question.label}</p>
-        <p className="boss-bubble">{question.text}</p>
+        <NpcSay portrait={portrait} name="닥터 미라">{question.text}</NpcSay>
         <textarea ref={area} value={answer} onChange={event => onUpdate(prev => ({ ...prev, answers: setAt(prev.answers, prev.index, event.target.value) }))} placeholder="편하게 적어보세요…" aria-label="내 답변" />
         {question.id === "action" && <div className="interview-chips" aria-label="복용 기한">
           <span className="dive-meta">복용 기한:</span>
@@ -104,7 +106,7 @@ export function ClinicOverlay({ state, records, profile, onUpdate, onSave, onClo
 
       {state.step === "reaction" && question && reaction && <>
         <p className="dive-eyebrow">문진 {state.index + 1} / {state.questions.length} · 닥터의 반응</p>
-        <p className="boss-bubble">{canRetry || !reaction.vague || !state.nudged[state.index] ? reaction.text : "알겠어요, 일단 여기까지 적어둘게요. 다음에 더 말해줘도 좋아요."}</p>
+        <NpcSay portrait={portrait} name="닥터 미라">{canRetry || !reaction.vague || !state.nudged[state.index] ? reaction.text : "알겠어요, 일단 여기까지 적어둘게요. 다음에 더 말해줘도 좋아요."}</NpcSay>
         <div className="dive-actions">
           {canRetry && <button type="button" className="button secondary" onClick={() => onUpdate(prev => ({ ...prev, nudged: setAt(prev.nudged, prev.index, true), step: "question" }))}>다시 말하기</button>}
           <button type="button" className="button primary" onClick={next}>{last ? "처방전 받기" : canRetry ? "그냥 넘어가기" : "다음"}</button>
@@ -114,7 +116,7 @@ export function ClinicOverlay({ state, records, profile, onUpdate, onSave, onClo
       {diagnosis && state.step === "chart" && <>
         <p className="dive-eyebrow">CYBER·DOC // 처방전</p>
         <h2>진단: {diagnosis.name}</h2>
-        <p className="boss-bubble">{diagnosis.summary}</p>
+        <NpcSay portrait={portrait} name="닥터 미라">{diagnosis.summary}</NpcSay>
         <ul className="interview-recap">
           {state.questions.map((item, index) => <li key={item.id}><b>{item.label}</b><br /><small>{state.answers[index]?.trim() || "(적지 않음)"}</small></li>)}
         </ul>

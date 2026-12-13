@@ -2,9 +2,13 @@ import Phaser from "phaser"
 import { COLOR, GAME_H } from "../config"
 import { bakeBarTextures } from "../barTextures"
 import { bakeWomanTextures } from "../woman"
+import { bakeMonkTextures } from "../monk"
 import { bakeArcadeTextures } from "../arcadeTextures"
 import { bakeClinicTextures } from "../clinicTextures"
-import { drawRogue, NPC_PALETTE, PLAYER_PALETTE, ROGUE_H, ROGUE_POSES, ROGUE_W } from "../rogue"
+import { bakeCityTextures } from "../cityTextures"
+import { bakeCinemaTextures } from "../cinemaTextures"
+import { bakeArcadeInterior } from "../arcadeInterior"
+import { CAT_PALETTE, drawCat, drawRogue, NPC_PALETTE, ROGUE_H, ROGUE_POSES, ROGUE_W } from "../rogue"
 
 type Draw = (g: Phaser.GameObjects.Graphics) => void
 
@@ -47,8 +51,12 @@ export class BootScene extends Phaser.Scene {
     this.bakeStreet()
     bakeBarTextures(this)
     bakeWomanTextures(this)
+    bakeMonkTextures(this)
     bakeArcadeTextures(this)
     bakeClinicTextures(this)
+    bakeCityTextures(this)
+    bakeCinemaTextures(this)
+    bakeArcadeInterior(this)
     this.scene.start("City")
   }
 
@@ -93,12 +101,29 @@ export class BootScene extends Phaser.Scene {
   }
 
   private bakeGround() {
+    // a riveted steel walkway: a worn plate on top, bolted girders below with a cyan strip light
     bake(this, "nc-ground", 32, 48, g => {
-      g.fillStyle(0x0d1124, 1); g.fillRect(0, 0, 32, 48)
-      g.fillStyle(COLOR.cyan, 1); g.fillRect(0, 0, 32, 3)
-      g.fillStyle(0x0a2a3a, 1); g.fillRect(0, 3, 32, 2)
-      g.fillStyle(0x161d3a, 1); g.fillRect(0, 24, 32, 2); g.fillRect(0, 5, 2, 19); g.fillRect(16, 26, 2, 22)
-      g.fillStyle(0x1f2a52, 1); g.fillRect(8, 12, 3, 2); g.fillRect(24, 36, 3, 2)
+      g.fillStyle(0x1c2230, 1); g.fillRect(0, 0, 32, 48)
+      g.fillStyle(0x5a6680, 1); g.fillRect(0, 0, 32, 2)
+      g.fillStyle(0x333c52, 1); g.fillRect(0, 2, 32, 12)
+      g.fillStyle(0x262d40, 1); g.fillRect(0, 14, 32, 2)
+      g.fillStyle(0x7a86a2, 1); for (const x of [3, 27]) g.fillRect(x, 6, 2, 2)
+      g.fillStyle(0x151a28, 1); g.fillRect(0, 16, 32, 32)
+      g.fillStyle(0x222a3e, 1); g.fillRect(0, 22, 32, 2); g.fillRect(15, 16, 2, 32)
+      g.fillStyle(0x6a7692, 1); g.fillRect(3, 19, 2, 2); g.fillRect(27, 19, 2, 2)
+      g.fillStyle(COLOR.cyan, 1); g.fillRect(6, 36, 20, 2)
+      g.fillStyle(COLOR.cyan, 0.25); g.fillRect(4, 34, 24, 6)
+    })
+    // a chain railing: posts with ball tops and a sagging chain between them
+    bake(this, "nc-rail", 64, 26, g => {
+      g.fillStyle(0x14161f, 1); g.fillRect(0, 6, 4, 20); g.fillRect(60, 6, 4, 20)
+      g.fillCircle(2, 5, 4); g.fillCircle(62, 5, 4)
+      g.fillStyle(0x6a5a40, 0.9); g.fillRect(1, 3, 2, 2); g.fillRect(61, 3, 2, 2)
+      g.lineStyle(2, 0x2a2e3c, 1)
+      g.beginPath(); g.moveTo(4, 8)
+      for (let x = 4; x <= 60; x += 4) g.lineTo(x, 8 + Math.sin(((x - 4) / 56) * Math.PI) * 8)
+      g.strokePath()
+      g.fillStyle(0xffb060, 0.5); for (let x = 12; x < 56; x += 8) g.fillRect(x, 8 + Math.sin(((x - 4) / 56) * Math.PI) * 8, 2, 2)
     })
   }
 
@@ -113,7 +138,7 @@ export class BootScene extends Phaser.Scene {
 
   private bakeActors() {
     for (const [name, pose] of Object.entries(ROGUE_POSES)) {
-      bake(this, `nc-player-${name}`, ROGUE_W, ROGUE_H, g => drawRogue(g, PLAYER_PALETTE, pose))
+      bake(this, `nc-player-${name}`, ROGUE_W, ROGUE_H, g => drawCat(g, CAT_PALETTE, pose))
     }
     bake(this, "nc-npc", ROGUE_W, ROGUE_H, g => drawRogue(g, NPC_PALETTE, ROGUE_POSES.idle0))
     const frame = (name: string) => ({ key: `nc-player-${name}` })
@@ -170,65 +195,112 @@ export class BootScene extends Phaser.Scene {
   /** Street furniture for the city: towers, shopfronts, a subway entrance, containers, vending machines, billboards. */
   private bakeStreet() {
     const palette = [COLOR.cyan, COLOR.magenta, 0xffb02e, 0xffe9b0, 0x6aff9a]
-    const tower = (key: string, w: number, h: number, seed: number, neon: number) => {
+    // Apartment blocks in the style of a rainy back-alley: teal plaster or ochre brick, shuttered windows warmly
+    // lit from inside, balcony rails on every floor, wall-mounted air conditioners and a vertical neon sign.
+    type Wall = { base: number; light: number; dark: number; shutter: number; brick: boolean }
+    const TEAL: Wall = { base: 0x3a6a62, light: 0x4a8276, dark: 0x264a46, shutter: 0x2a5a3a, brick: false }
+    const OCHRE: Wall = { base: 0xb8903e, light: 0xd2a84e, dark: 0x8a6a2a, shutter: 0x3a5a62, brick: true }
+    const WARM = [0xffb060, 0xffa040, 0xffcf80, 0xff8a50]
+    const wallPattern = (g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, wall: Wall, rand: () => number) => {
+      g.fillStyle(wall.base, 1); g.fillRect(x, y, w, h)
+      if (wall.brick) {
+        g.fillStyle(wall.dark, 0.5)
+        for (let row = 0, yy = y; yy < y + h; row++, yy += 8) {
+          g.fillRect(x, yy, w, 1)
+          for (let xx = x + (row % 2) * 8; xx < x + w; xx += 16) g.fillRect(xx, yy, 1, 8)
+        }
+        g.fillStyle(wall.light, 0.35)
+        for (let i = 0; i < w * h / 500; i++) g.fillRect(x + Math.floor(rand() * w), y + Math.floor(rand() * h), 10, 6)
+      } else {
+        g.fillStyle(wall.dark, 0.35)
+        for (let i = 0; i < w * h / 260; i++) g.fillRect(x + Math.floor(rand() * w), y + Math.floor(rand() * h), 3 + Math.floor(rand() * 9), 2)
+        g.fillStyle(wall.light, 0.3)
+        for (let i = 0; i < w * h / 600; i++) g.fillRect(x + Math.floor(rand() * w), y + Math.floor(rand() * h), 12, 3)
+      }
+    }
+    /** A shuttered window; `lit` shows warm light and sometimes a silhouette or a flower box. */
+    const windowAt = (g: Phaser.GameObjects.Graphics, x: number, y: number, wall: Wall, rand: () => number) => {
+      const lit = rand() < 0.55
+      g.fillStyle(0x15151f, 1); g.fillRect(x - 1, y - 1, 18, 26)
+      const glass = lit ? WARM[Math.floor(rand() * WARM.length)] : 0x2a3548
+      g.fillStyle(glass, 1); g.fillRect(x + 1, y + 1, 14, 22)
+      if (lit) {
+        g.fillStyle(0xffffff, 0.25); g.fillRect(x + 1, y + 1, 14, 5)
+        g.fillStyle(0x000000, 0.35); g.fillRect(x + 1, y + 1, 1, 22); g.fillRect(x + 14, y + 1, 1, 22)
+        if (rand() < 0.25) { g.fillStyle(0x3a1f1a, 0.8); g.fillRect(x + 6, y + 10, 5, 13) }
+      } else { g.fillStyle(0xffffff, 0.1); g.fillTriangle(x + 1, y + 1, x + 10, y + 1, x + 1, y + 14) }
+      g.fillStyle(0x15151f, 1); g.fillRect(x + 7, y + 1, 2, 22)
+      // louvred shutters either side
+      for (const sx of [x - 6, x + 17]) {
+        g.fillStyle(wall.shutter, 1); g.fillRect(sx, y - 1, 5, 26)
+        g.fillStyle(0x000000, 0.3); for (let k = 1; k < 26; k += 3) g.fillRect(sx, y - 1 + k, 5, 1)
+      }
+    }
+    const tower = (key: string, w: number, h: number, seed: number, neon: number, wall: Wall) => {
       const rand = seeded(seed)
       const top = 44
       bake(this, key, w, h + top, g => {
-        g.fillStyle(0x0b1020, 1); g.fillRect(0, top, w, h)
-        g.fillStyle(0x1a2a44, 1); g.fillRect(0, top, 3, h)
-        g.fillStyle(0x060a14, 1); g.fillRect(w - 4, top, 4, h)
-        g.fillStyle(neon, 0.9); g.fillRect(0, top, w, 3)
-        g.fillStyle(0x16203a, 1); g.fillRect(18, top - 10, 40, 10); g.fillRect(w - 72, top - 14, 52, 14)
-        g.fillStyle(0x2a3a5a, 1); g.fillRect(w / 2 - 2, 6, 4, top - 6)
+        wallPattern(g, 0, top, w, h, wall, rand)
+        // roofline: cornice, parapet and a rooftop water tank, an antenna with its beacon
+        g.fillStyle(wall.dark, 1); g.fillRect(-2, top - 4, w + 4, 8)
+        g.fillStyle(wall.light, 1); g.fillRect(-2, top - 4, w + 4, 2)
+        g.fillStyle(0x2a2a36, 1); g.fillRect(18, top - 22, 34, 18); g.fillStyle(0x4a4a5a, 1); g.fillRect(18, top - 22, 34, 3)
+        g.fillStyle(0x2a3a5a, 1); g.fillRect(w / 2 - 2, 6, 4, top - 8)
         g.fillStyle(0xff3a3a, 1); g.fillRect(w / 2 - 3, 0, 6, 6)
-        const cols = Math.floor((w - 48) / 18)
-        const rows = Math.floor((h - 100) / 24)
+        // edge shading
+        g.fillStyle(0x000000, 0.28); g.fillRect(w - 6, top, 6, h); g.fillStyle(0xffffff, 0.08); g.fillRect(0, top, 3, h)
+        const cols = Math.max(2, Math.floor((w - 56) / 40))
+        const gap = (w - 56) / cols
+        const rows = Math.floor((h - 100) / 48)
         for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            const lit = rand() < 0.38
-            g.fillStyle(lit ? palette[Math.floor(rand() * palette.length)] : 0x101a30, lit ? 0.85 : 1)
-            g.fillRect(12 + c * 18, top + 16 + r * 24, 12, 14)
-          }
-          if (r % 4 === 3) { g.fillStyle(0x070b16, 1); g.fillRect(0, top + 12 + r * 24 + 20, w, 3) }
+          const y0 = top + 14 + r * 48
+          for (let c = 0; c < cols; c++) windowAt(g, 28 + c * gap + (gap - 16) / 2 - 8, y0, wall, rand)
+          // balcony: slab, rail and a few hanging plants or laundry
+          g.fillStyle(wall.dark, 1); g.fillRect(6, y0 + 34, w - 24, 4)
+          g.fillStyle(0x15151f, 1); g.fillRect(6, y0 + 26, w - 24, 2)
+          for (let x = 8; x < w - 18; x += 5) g.fillRect(x, y0 + 28, 1, 6)
+          if (rand() < 0.4) { g.fillStyle(0x3a9a4a, 1); g.fillRect(14 + Math.floor(rand() * (w - 60)), y0 + 22, 12, 6) }
+          // wall air conditioner on some floors
+          if (rand() < 0.35) { g.fillStyle(0xd8dce6, 1); g.fillRect(w - 52, y0 + 4, 26, 16); g.fillStyle(0x6a7080, 1); g.fillCircle(w - 39, y0 + 12, 6); g.fillStyle(0x000000, 0.25); g.fillRect(w - 52, y0 + 18, 26, 2) }
         }
-        g.fillStyle(0x070b16, 1); g.fillRect(w - 28, top + 28, 14, 130)
-        g.fillStyle(neon, 1); g.fillRect(w - 25, top + 32, 8, 122)
-        g.fillStyle(0x070b16, 1); for (let i = 0; i < 9; i++) g.fillRect(w - 25, top + 40 + i * 13, 8, 3)
-        g.fillStyle(0x0e2a3a, 1); g.fillRect(w / 2 - 34, top + h - 60, 68, 60)
-        g.fillStyle(neon, 0.8); g.fillRect(w / 2 - 34, top + h - 62, 68, 3)
+        // vertical neon sign running down the right edge, with its bracket
+        g.fillStyle(0x15151f, 1); g.fillRect(w - 24, top + 20, 16, 120)
+        g.fillStyle(neon, 1); g.fillRect(w - 21, top + 24, 10, 112)
+        g.fillStyle(0x15151f, 1); for (let i = 0; i < 8; i++) g.fillRect(w - 21, top + 32 + i * 13, 10, 3)
+        g.fillStyle(neon, 0.6); g.fillRect(w - 28, top + 20, 4, 2)
+        // lobby: dark recess with a door frame
+        g.fillStyle(0x10141c, 1); g.fillRect(w / 2 - 34, top + h - 60, 68, 60)
+        g.fillStyle(neon, 0.85); g.fillRect(w / 2 - 34, top + h - 62, 68, 3)
         g.fillStyle(0x07131c, 1); g.fillRect(w / 2 - 1, top + h - 56, 2, 56)
-        g.lineStyle(2, 0x3a5a7a, 0.8)
-        g.beginPath(); g.moveTo(w - 34, top + 60); g.lineTo(w - 4, top + 84); g.lineTo(w - 34, top + 108); g.lineTo(w - 4, top + 132); g.strokePath()
       })
     }
-    tower("nc-tower-0", 240, 400, 31, COLOR.cyan)
-    tower("nc-tower-1", 200, 340, 47, COLOR.magenta)
-    tower("nc-tower-2", 280, 430, 59, 0xffb02e)
-    tower("nc-tower-3", 220, 300, 73, 0x6aff9a)
+    tower("nc-tower-0", 240, 400, 31, 0x6aff9a, TEAL)
+    tower("nc-tower-1", 200, 340, 47, COLOR.magenta, OCHRE)
+    tower("nc-tower-2", 280, 430, 59, 0x6aff9a, TEAL)
+    tower("nc-tower-3", 220, 300, 73, COLOR.cyan, OCHRE)
 
     const shop = (key: string, w: number, h: number, seed: number, glass: number, awnA: number, awnB: number) => {
       const rand = seeded(seed)
+      const wall = seed % 2 ? OCHRE : TEAL
       bake(this, key, w, h, g => {
-        g.fillStyle(0x10162a, 1); g.fillRect(0, 0, w, h)
-        g.fillStyle(0x1f2c4c, 1); g.fillRect(0, 0, 3, h)
-        g.fillStyle(0x060a14, 1); g.fillRect(w - 4, 0, 4, h)
-        g.fillStyle(awnA, 0.9); g.fillRect(0, 0, w, 3)
-        for (let r = 0; r < 2; r++) for (let c = 0; c < Math.floor((w - 70) / 26); c++) {
-          const lit = rand() < 0.5
-          g.fillStyle(lit ? palette[Math.floor(rand() * palette.length)] : 0x0e1630, lit ? 0.8 : 1); g.fillRect(14 + c * 26, 14 + r * 28, 16, 16)
-        }
-        g.fillStyle(0x1a2440, 1); g.fillRect(w - 56, 20, 34, 22)
-        g.fillStyle(0x070b16, 1); for (let i = 0; i < 4; i++) g.fillRect(w - 52, 24 + i * 5, 26, 2)
-        g.fillStyle(0x070b16, 1); g.fillRect(14, h - 112, w - 28, 28)
+        wallPattern(g, 0, 0, w, h, wall, rand)
+        g.fillStyle(0x000000, 0.28); g.fillRect(w - 4, 0, 4, h); g.fillStyle(0xffffff, 0.08); g.fillRect(0, 0, 3, h)
+        g.fillStyle(wall.dark, 1); g.fillRect(-2, 0, w + 4, 6); g.fillStyle(wall.light, 1); g.fillRect(-2, 0, w + 4, 2)
+        for (let c = 0; c < Math.floor((w - 70) / 44); c++) windowAt(g, 22 + c * 44, 14, wall, rand)
+        g.fillStyle(0x15151f, 1); g.fillRect(14, 42, w - 70, 2)
+        g.fillStyle(0xd8dce6, 1); g.fillRect(w - 56, 14, 26, 16); g.fillStyle(0x6a7080, 1); g.fillCircle(w - 43, 22, 6)
+        g.fillStyle(0x07090f, 1); g.fillRect(14, h - 112, w - 28, 28)
         g.lineStyle(2, awnA, 0.9); g.strokeRect(14, h - 112, w - 28, 28)
+        // scalloped tile awning, like clay roof tiles
         for (let x = 0; x < w; x += 20) {
           g.fillStyle(((x / 20) | 0) % 2 ? awnB : awnA, 1); g.fillRect(x, h - 78, 20, 16)
-          g.fillTriangle(x, h - 62, x + 20, h - 62, x + 10, h - 54)
+          g.fillStyle(0xd8802a, 1); g.fillTriangle(x, h - 62, x + 20, h - 62, x + 10, h - 54)
         }
-        g.fillStyle(glass, 0.78); g.fillRect(14, h - 52, w - 70, 46)
+        g.fillStyle(0x000000, 0.3); g.fillRect(0, h - 78, w, 2)
+        g.fillStyle(glass, 0.85); g.fillRect(14, h - 52, w - 70, 46)
         g.fillStyle(0x000000, 0.28); g.fillRect(14, h - 20, w - 70, 14); g.fillRect(24, h - 38, 16, 18); g.fillRect(70, h - 40, 20, 20)
-        g.fillStyle(0x070b16, 1); g.fillRect(w - 46, h - 52, 34, 52)
-        g.fillStyle(glass, 0.5); g.fillRect(w - 42, h - 48, 26, 30)
+        g.fillStyle(0x15151f, 1); g.fillRect(w - 46, h - 52, 34, 52)
+        g.fillStyle(glass, 0.55); g.fillRect(w - 42, h - 48, 26, 30)
       })
     }
     shop("nc-shop-0", 220, 170, 11, 0xffc880, 0xff2a8a, 0x1a0f2e)
