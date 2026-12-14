@@ -21,8 +21,8 @@ const S = 1.35
 
 type Placed = { id: string; x: number; base: number; sign?: string; vertical?: string; color?: string; hex?: number }
 const PLACED: Placed[] = [
-  { id: "flatsA", x: 125, base: NORTH },
-  { id: "bar", x: 466, base: NORTH, sign: "VOID BAR", vertical: "술집", color: "#ff2a8a", hex: COLOR.magenta },
+  { id: "flatsA", x: 105, base: NORTH },
+  { id: "bar", x: 490, base: NORTH, sign: "VOID JAZZ BAR", vertical: "재즈", color: "#ff2a8a", hex: COLOR.magenta },
   { id: "incubator", x: 1430, base: NORTH, sign: "오락실 ARCADE", vertical: "오락실", color: "#ffb0e0", hex: 0xff7ac8 },
   { id: "flatsC", x: 1792, base: NORTH },
   { id: "clinic", x: 560, base: SOUTH, sign: "의원 CYBER CLINIC", vertical: "의원", color: "#22e8ff", hex: COLOR.cyan },
@@ -48,9 +48,9 @@ export type Door = { x: number; y: number }
 export type City = { solids: Phaser.Physics.Arcade.StaticGroup; barDoor: Door; clinicDoor: Door; incubatorDoor: Door; cinemaDoor: Door; buildings: Record<string, Phaser.GameObjects.Image>; walkers: Phaser.GameObjects.Sprite[] }
 
 /**
- * A rain-slicked cyberpunk district seen from above at an angle: brick and concrete blocks with rooftop
- * units and neon shop signs, asphalt roads with crosswalks and puddles, cracked pavement, festoon lights,
- * holograms and a few passers-by. Only four shops are real (the bar, the clinic, the incubator and the cinema); the
+ * A back-alley cyberpunk district seen from above at an angle: orange brick blocks with rooftop
+ * units and neon shop signs, worn asphalt roads with crosswalks and oil stains, brick-red pavement, laundry
+ * lines, festoon lights and clutter. Only four shops are real (the bar, the clinic, the incubator and the cinema); the
  * rest are plain residential blocks. Everything with a footprint blocks at its base and is depth-sorted by
  * its feet, so the player walks behind buildings and in front of their walls.
  */
@@ -81,12 +81,11 @@ export function buildCity(scene: Phaser.Scene, calm: boolean): City {
   add.tileSprite(430, ROAD.bottom - 6, 120, 12, "nc-hazard").setDepth(-87)
   add.tileSprite(1540, ROAD.top + 6, 120, 12, "nc-hazard").setDepth(-87)
 
-  // wet street: neon reflections pooled in the asphalt, and steam from the manholes
-  const puddleColors = [COLOR.cyan, COLOR.magenta, COLOR.amber, 0x9a6aff]
+  // grimy street: dark oil stains in the asphalt, and steam from the manholes
   for (let i = 0; i < 20; i++) {
     const onMain = rand() < 0.65
     const x = rand() * CITY_W, y = onMain ? ROAD.top + 16 + rand() * (ROAD.bottom - ROAD.top - 32) : SOUTH_ROAD.top + 12 + rand() * (CITY_H - SOUTH_ROAD.top - 24)
-    add.ellipse(x, y, 50 + rand() * 90, 8 + rand() * 12, puddleColors[i % 4], 0.24).setBlendMode(Phaser.BlendModes.ADD).setDepth(-87)
+    add.ellipse(x, y, 40 + rand() * 80, 8 + rand() * 12, 0x0e0a08, 0.3).setDepth(-87)
   }
   for (const [mx, my] of [[300, 600], [1130, 560], [1500, 600], [780, 900]]) {
     add.ellipse(mx, my, 34, 9, 0x0a0c14).setDepth(-86)
@@ -135,15 +134,39 @@ export function buildCity(scene: Phaser.Scene, calm: boolean): City {
   for (const place of PLACED) if (place.hex !== undefined) glowAt(scene, place.x, place.base - 40 * S, place.hex, BUILDINGS[place.id].w / 60 * S, 1.2, 0.1, place.base + 0.05)
 
   // street lamps with a warm pool of light, utility poles, and festoon lights strung over the streets
-  const lamp = (x: number, y: number) => {
-    add.image(x, y, "nc-lamp").setOrigin(0.5, 1).setDepth(y)
-    block(x, y - 6, 14, 12)
-    const pool = glowAt(scene, x + 16, y - 92, 0xffd890, 2, 2, 0.15, y + 0.2)
-    pulse(scene, pool, 0.14, 1700 + (x % 9) * 120, calm)
-    glowAt(scene, x + 12, y - 2, 0xffd890, 4.5, 1.1, 0.13, -85)
+  /** Randomly drops lights to a low alpha and back, like a failing tube. Still (dim) in calm mode. */
+  const flicker = (lights: [{ setAlpha: (value: number) => unknown }, number][]) => {
+    if (calm) { for (const [light, on] of lights) light.setAlpha(on * 0.5); return }
+    const step = () => {
+      const off = rand() < 0.45
+      for (const [light, on] of lights) light.setAlpha(off ? on * 0.1 : on)
+      scene.time.delayedCall(off ? 40 + rand() * 120 : 350 + rand() * 1700, step)
+    }
+    step()
   }
-  for (const x of [560, 1110, 1480, 1780]) lamp(x, ROAD.top - 8)
-  for (const x of [150, 800, 1110, 1800]) lamp(x, ROAD.bottom + 56)
+  const LAMP_LIGHT = { warm: 0xffd890, cyan: 0x40e8ff, magenta: 0xff4aa8 } as const
+  const lamp = (x: number, y: number, kind: "warm" | "cyan" | "magenta" | "broken" = "warm") => {
+    if (kind === "broken") {
+      add.image(x, y, "nc-lamp-broken").setOrigin(0.5, 1).setDepth(y)
+      block(x, y - 6, 14, 12)
+      // a dead lamp: only a faint, failing glow and a shower of sparks from the torn wires
+      flicker([[glowAt(scene, x - 12, y - 78, 0xffd890, 1.4, 1.4, 0.2, y + 0.2), 0.2]])
+      add.particles(x - 8, y - 70, "nc-dot", {
+        speedX: { min: -50, max: 50 }, speedY: { min: -90, max: -20 }, gravityY: 380, lifespan: 480,
+        alpha: { start: 1, end: 0 }, scale: { start: 1.3, end: 0.2 }, tint: 0xfff0a0, blendMode: "ADD",
+        frequency: calm ? 3600 : 1500, quantity: 6,
+      }).setDepth(y + 1)
+      return
+    }
+    add.image(x, y, kind === "warm" ? "nc-lamp" : `nc-lamp-${kind}`).setOrigin(0.5, 1).setDepth(y)
+    block(x, y - 6, 14, 12)
+    const color = LAMP_LIGHT[kind]
+    const pool = glowAt(scene, x + 16, y - 92, color, 2, 2, 0.15, y + 0.2)
+    pulse(scene, pool, 0.14, 1700 + (x % 9) * 120, calm)
+    glowAt(scene, x + 12, y - 2, color, 4.5, 1.1, kind === "warm" ? 0.13 : 0.17, -85)
+  }
+  lamp(560, ROAD.top - 8); lamp(1110, ROAD.top - 8, "cyan"); lamp(1480, ROAD.top - 8, "broken"); lamp(1780, ROAD.top - 8, "magenta")
+  lamp(150, ROAD.bottom + 56, "magenta"); lamp(800, ROAD.bottom + 56); lamp(1110, ROAD.bottom + 56, "cyan"); lamp(1800, ROAD.bottom + 56, "broken")
   for (const [x, y] of [[858, 505], [1022, 505], [858, 690], [1022, 690]]) { add.image(x, y, "nc-pole").setOrigin(0.5, 1).setDepth(y); block(x, y - 6, 14, 12) }
   const festoon = (x1: number, x2: number, y: number) => {
     add.tileSprite((x1 + x2) / 2, y, x2 - x1, 22, "nc-bulbs").setDepth(CITY_H + 200)
@@ -151,18 +174,80 @@ export function buildCity(scene: Phaser.Scene, calm: boolean): City {
   }
   festoon(858, 1022, 190); festoon(858, 1022, 290); festoon(552, 858, 505); festoon(1022, 1330, 505); festoon(858, 1022, 690)
 
+  // overhead cables across the side street, one of them torn loose and spitting sparks
+  const wires = add.graphics().setDepth(CITY_H + 201)
+  wires.lineStyle(2, 0x0c0a10, 1)
+  for (const [y, sag] of [[380, 16], [388, 20], [396, 14]] as const) {
+    wires.beginPath(); wires.moveTo(878, y)
+    for (let x = 878; x <= 1002; x += 8) wires.lineTo(x, y + Math.sin(((x - 878) / 124) * Math.PI) * sag)
+    wires.strokePath()
+  }
+  wires.beginPath(); wires.moveTo(1042, 380); wires.lineTo(1050, 410); wires.lineTo(1047, 440); wires.lineTo(1056, 470); wires.strokePath()
+  flicker([[glowAt(scene, 1056, 472, 0xfff0a0, 0.7, 0.7, 0.55, CITY_H + 200), 0.55]])
+  add.particles(1056, 472, "nc-dot", {
+    speedX: { min: -70, max: 70 }, speedY: { min: -110, max: -30 }, gravityY: 420, lifespan: 520,
+    alpha: { start: 1, end: 0 }, scale: { start: 1.4, end: 0.2 }, tint: 0xfff0a0, blendMode: "ADD",
+    frequency: calm ? 3400 : 1200, quantity: 7,
+  }).setDepth(CITY_H + 201)
+
+  // neon blade signs on the plain blocks, one of them on its last legs
+  const blade = (x: number, y: number, text: string, color: string, hex: number, failing: boolean) => {
+    const rows = [...text]
+    const panel = add.rectangle(x, y, 36 * S, (18 + rows.length * 26) * S, 0x0a0612, 0.94).setStrokeStyle(2, hex).setDepth(NORTH + 0.1)
+    const label = neonText(scene, x, y, rows.join("\n"), 20 * S, color).setLineSpacing(4).setAlign("center").setDepth(NORTH + 0.2)
+    const glow = glowAt(scene, x, y, hex, 1.1 * S, 1.8 * S, 0.3, NORTH + 0.05)
+    if (failing) flicker([[label, 1], [glow, 0.3], [panel, 0.94]])
+  }
+  blade(105 + BUILDINGS.flatsA.w * S / 2 - 30, 246, "라멘", "#22e8ff", COLOR.cyan, false)
+  blade(1792 + BUILDINGS.flatsC.w * S / 2 - 30, 330, "전당포", "#ffb02e", COLOR.amber, true)
+
+  // neon spilling onto the pavement in front of each shop
+  for (const place of PLACED) if (place.hex !== undefined) glowAt(scene, place.x, place.base + 38, place.hex, BUILDINGS[place.id].w * S / 100, 0.55, 0.16, -84)
+
+  // hologram ad pillars on the plaza: a floating, flickering panel above a projector
+  const hologram = (x: number, y: number, color: number) => {
+    add.image(x, y, "nc-projector").setOrigin(0.5, 1).setDepth(y)
+    block(x, y - 6, 24, 10)
+    glowAt(scene, x, y - 4, color, 1.2, 0.4, 0.3, y + 0.1)
+    const panel = add.image(x, y - 64, "nc-holo").setTint(color).setScale(1.7).setAlpha(0.72).setDepth(y + 0.2)
+    const halo = glowAt(scene, x, y - 64, color, 1.9, 1.4, 0.2, y + 0.15)
+    if (calm) return
+    scene.tweens.add({ targets: [panel, halo], y: "-=5", duration: 1700, yoyo: true, repeat: -1, ease: "Sine.easeInOut" })
+    const glitch = () => {
+      panel.setX(x + (rand() - 0.5) * 8).setAlpha(0.35 + rand() * 0.4)
+      scene.time.delayedCall(60 + rand() * 90, () => { panel.setX(x).setAlpha(0.72); scene.time.delayedCall(900 + rand() * 2600, glitch) })
+    }
+    scene.time.delayedCall(800 + rand() * 1500, glitch)
+  }
+  hologram(330, 800, COLOR.cyan); hologram(1620, 800, COLOR.magenta)
+
+  // barriers with blinking warning lights where the lamps came down
+  const barrier = (x: number, y: number) => {
+    prop("nc-barrier", x, y, 40, 10)
+    const light = add.circle(x, y - 22, 3, 0xff3a3a).setDepth(y + 0.1)
+    const glow = glowAt(scene, x, y - 22, 0xff3a3a, 0.7, 0.7, 0.4, y + 0.05)
+    if (!calm) scene.tweens.add({ targets: [light, glow], alpha: { from: 1, to: 0.1 }, duration: 520, yoyo: true, repeat: -1 })
+  }
+
+  // laundry across the side street, and a warm wall lamp over every plain block's door
+  add.tileSprite(940, 360, 164, 36, "nc-laundry").setDepth(CITY_H + 200)
+  for (const place of PLACED) if (BUILDINGS[place.id].store === "flats") glowAt(scene, place.x, place.base - 30 * S, 0xffa040, BUILDINGS[place.id].w / 90 * S, 1.1, 0.2, place.base + 0.05)
+
   // street furniture against the building walls, a vending machine or two, barriers and parked vehicles
   const prop = (key: string, x: number, y: number, footW: number, footH = 12) => {
     add.image(x, y, key).setOrigin(0.5, 1).setDepth(y)
     block(x, y - footH / 2, footW, footH)
   }
-  prop("nc-vend", 720, NORTH + 22, 30, 14); prop("nc-bin", 765, NORTH + 22, 18, 12)
+  prop("nc-bag", 700, NORTH + 34, 20, 12); prop("nc-bag", 1195, NORTH + 36, 20, 12); prop("nc-bag", 1738, NORTH + 34, 20, 12); prop("nc-bag", 930, SOUTH - 4, 20, 12)
+  prop("nc-vend", 800, NORTH + 22, 30, 14); prop("nc-bin", 830, NORTH + 22, 18, 12)
   prop("nc-dumpster", 1085, NORTH + 36, 60, 14); prop("nc-barrel", 1140, NORTH + 28, 22); prop("nc-barrel", 1166, NORTH + 32, 22)
-  prop("nc-crate", 805, NORTH + 28, 28); prop("nc-bin", 1700, NORTH + 26, 18, 12)
+  prop("nc-crate", 772, NORTH + 28, 28); prop("nc-bin", 1700, NORTH + 26, 18, 12)
   prop("nc-vend", 872, SOUTH - 8, 30, 14); prop("nc-bin", 910, SOUTH - 8, 18, 12)
   prop("nc-vend", 1052, SOUTH - 8, 30, 14); prop("nc-dumpster", 995, SOUTH - 4, 60, 14)
   prop("nc-car", 460, CITY_H - 6, 96, 22); prop("nc-bike", 1010, CITY_H - 12, 60, 14); prop("nc-bike", 1100, CITY_H - 4, 60, 14); prop("nc-van", 800, CITY_H - 4, 116, 26)
   for (const [x, y, c] of [[460, CITY_H - 20, 0xff2a4a], [1010, CITY_H - 26, 0xff2a8a], [800, CITY_H - 24, 0xffe070]] as const) glowAt(scene, x, y, c, 1.8, 0.7, 0.2, -80)
+
+  barrier(1525, ROAD.top - 8); barrier(1756, ROAD.bottom + 60)
 
   const walkers: Phaser.GameObjects.Sprite[] = [] // the streets are empty: only the NPCs live here
 

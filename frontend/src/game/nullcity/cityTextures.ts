@@ -20,12 +20,11 @@ function seeded(seed: number) {
 export type Store = "bar" | "clinic" | "arcade" | "cinema" | "flats"
 type Wall = { base: number; dark: number; light: number; brick: boolean }
 const WALLS = {
-  brick: { base: 0x8a4636, dark: 0x5e2e24, light: 0xb06046, brick: true },
-  rust: { base: 0x7a3a2c, dark: 0x4e2620, light: 0x9a4e3a, brick: true },
+  brick: { base: 0xc4622e, dark: 0x8a3e1e, light: 0xe8864c, brick: true },
+  rust: { base: 0xb2542a, dark: 0x76321a, light: 0xd8723a, brick: true },
   wood: { base: 0x6a4026, dark: 0x3e2414, light: 0x8a5a38, brick: false },
   pink: { base: 0xf59ac8, dark: 0xc4709f, light: 0xffd2ea, brick: false },
   white: { base: 0xe6eaf2, dark: 0xaab2c4, light: 0xffffff, brick: false },
-  concrete: { base: 0x565a6c, dark: 0x363a48, light: 0x727890, brick: false },
 } satisfies Record<string, Wall>
 
 /** One building: floors above the ground floor, wall material, and shopfront. Positions live in city.ts. */
@@ -37,11 +36,11 @@ const building = (id: string, w: number, floors: number, wall: keyof typeof WALL
   [id, { key: `nc-bld-${id}`, w, floors, wall, store, neon, h: ROOF_H + floors * FLOOR_H + GROUND_H, roofH: ROOF_H, groundH: GROUND_H, seed }]
 
 export const BUILDINGS: Record<string, Building> = Object.fromEntries([
-  building("bar", 320, 2, "wood", "bar", 0xff2a8a, 3),
+  building("bar", 400, 2, "wood", "bar", 0xff2a8a, 3),
   building("clinic", 420, 2, "white", "clinic", 0x22e8ff, 5),
-  building("flatsF", 320, 3, "concrete", "flats", 0xd9a0ff, 9),
+  building("flatsF", 320, 3, "rust", "flats", 0xd9a0ff, 9),
   building("incubator", 340, 2, "pink", "arcade", 0xffb0e0, 13),
-  building("flatsA", 170, 3, "concrete", "flats", 0x22e8ff, 8),
+  building("flatsA", 150, 3, "brick", "flats", 0x22e8ff, 8),
   building("flatsB", 340, 3, "rust", "flats", 0xffb02e, 17),
   building("cinema", 440, 2, "brick", "cinema", 0xffb02e, 31),
   building("flatsC", 170, 2, "brick", "flats", 0xd9a0ff, 21),
@@ -146,7 +145,8 @@ function drawBuilding(g: Phaser.GameObjects.Graphics, b: Building) {
     for (let y = wallTop + 29; y < h; y += FLOOR_H) rect(0, y, w, 1, wall.dark, 0.4)
     for (let i = 0; i < w * (h - wallTop) / 220; i++) rect(Math.floor(rand() * w), wallTop + Math.floor(rand() * (h - wallTop)), 9, 2, rand() > 0.5 ? wall.light : wall.dark, 0.3)
   }
-  for (let i = 0; i < 6; i++) rect(Math.floor(rand() * (w - 20)), wallTop + 8 + Math.floor(rand() * 20), 3, 24 + Math.floor(rand() * 40), 0x000000, 0.14) // rain streaks
+  for (let i = 0; i < 8; i++) rect(Math.floor(rand() * (w - 20)), wallTop + 8 + Math.floor(rand() * 20), 3, 24 + Math.floor(rand() * 40), 0x1a0c06, 0.16) // soot streaks
+  rect(0, h - 40, w, 34, 0x1a0c06, 0.22); rect(0, wallTop, w, 14, 0x1a0c06, 0.2) // grime at the foot of the wall and under the eaves
   rect(w - 6, wallTop, 6, h - wallTop, 0x000000, 0.3); rect(0, wallTop, 3, h - wallTop, 0xffffff, 0.07)
   rect(8, wallTop + 4, 5, h - wallTop - 14, 0x4a4e5a); rect(8, wallTop + 4, 2, h - wallTop - 14, 0x7a808e)
   for (let y = wallTop + 20; y < h - 20; y += 44) rect(6, y, 9, 3, 0x2a2e38)
@@ -324,18 +324,18 @@ const PEDESTRIANS: RoguePalette[] = [
 export function bakeCityTextures(scene: Phaser.Scene) {
   const rand = seeded(11)
   bake(scene, "nc-asphalt", 64, 64, g => {
-    g.fillStyle(0x3c404e, 1); g.fillRect(0, 0, 64, 64)
-    for (let i = 0; i < 90; i++) { g.fillStyle(rand() > 0.5 ? 0x4a4e5c : 0x303440, 1); g.fillRect(Math.floor(rand() * 62), Math.floor(rand() * 62), 2 + Math.floor(rand() * 3), 2) }
+    g.fillStyle(0x3a3532, 1); g.fillRect(0, 0, 64, 64)
+    for (let i = 0; i < 90; i++) { g.fillStyle(rand() > 0.5 ? 0x4a4440 : 0x2c2826, 1); g.fillRect(Math.floor(rand() * 62), Math.floor(rand() * 62), 2 + Math.floor(rand() * 3), 2) }
     g.lineStyle(1, 0x1a1c24, 1); g.beginPath(); g.moveTo(6, 20); g.lineTo(22, 28); g.lineTo(30, 44); g.moveTo(44, 4); g.lineTo(50, 18); g.lineTo(58, 22); g.strokePath()
     g.fillStyle(0x2a2c36, 0.7); g.fillRect(36, 40, 18, 6)
   })
   bake(scene, "nc-walk", 64, 64, g => {
-    g.fillStyle(0x8a8878, 1); g.fillRect(0, 0, 64, 64)
-    g.fillStyle(0x6a6858, 1); g.fillRect(0, 0, 64, 2); g.fillRect(0, 32, 64, 2); g.fillRect(0, 0, 2, 32); g.fillRect(32, 32, 2, 32)
-    g.fillStyle(0xa09e8c, 1); g.fillRect(4, 4, 22, 3); g.fillRect(38, 36, 20, 3)
-    for (let i = 0; i < 34; i++) { g.fillStyle(rand() > 0.5 ? 0x78766a : 0x9a9888, 1); g.fillRect(Math.floor(rand() * 62), Math.floor(rand() * 62), 3, 2) }
-    g.lineStyle(1, 0x4e4c40, 1); g.beginPath(); g.moveTo(10, 40); g.lineTo(18, 50); g.lineTo(16, 62); g.moveTo(40, 8); g.lineTo(46, 20); g.strokePath()
-    g.fillStyle(0x5a584a, 0.5); g.fillRect(44, 44, 14, 8)
+    g.fillStyle(0x7a4a36, 1); g.fillRect(0, 0, 64, 64)
+    g.fillStyle(0x4e2c20, 1); g.fillRect(0, 0, 64, 2); g.fillRect(0, 32, 64, 2); g.fillRect(0, 0, 2, 32); g.fillRect(32, 32, 2, 32)
+    g.fillStyle(0x9a6046, 1); g.fillRect(4, 4, 22, 3); g.fillRect(38, 36, 20, 3)
+    for (let i = 0; i < 34; i++) { g.fillStyle(rand() > 0.5 ? 0x6a3e2c : 0x8c5640, 1); g.fillRect(Math.floor(rand() * 62), Math.floor(rand() * 62), 3, 2) }
+    g.lineStyle(1, 0x2e1a12, 1); g.beginPath(); g.moveTo(10, 40); g.lineTo(18, 50); g.lineTo(16, 62); g.moveTo(40, 8); g.lineTo(46, 20); g.strokePath()
+    g.fillStyle(0x2e1a12, 0.5); g.fillRect(44, 44, 14, 8)
   })
   bake(scene, "nc-kerb", 64, 10, g => {
     g.fillStyle(0x9a9caa, 1); g.fillRect(0, 0, 64, 5); g.fillStyle(0x4a4c5c, 1); g.fillRect(0, 5, 64, 5)
@@ -350,6 +350,40 @@ export function bakeCityTextures(scene: Phaser.Scene) {
   bake(scene, "nc-lamp", 30, 120, g => {
     g.fillStyle(0x2a2e3a, 1); g.fillRect(11, 22, 5, 98); g.fillRect(7, 110, 14, 10); g.fillRect(11, 16, 18, 5)
     g.fillStyle(0x3a3e4a, 1); g.fillRect(22, 16, 8, 10); g.fillStyle(0xfff0b0, 1); g.fillRect(22, 25, 8, 3)
+  })
+  // neon-tube street lamps: the same post, with a glowing tube down its side and a coloured lamp head
+  for (const [key, head, tube] of [["nc-lamp-cyan", 0xb8f8ff, 0x22e8ff], ["nc-lamp-magenta", 0xffc0e0, 0xff2a8a]] as const) {
+    bake(scene, key, 30, 120, g => {
+      g.fillStyle(0x2a2e3a, 1); g.fillRect(11, 22, 5, 98); g.fillRect(7, 110, 14, 10); g.fillRect(11, 16, 18, 5)
+      g.fillStyle(0x3a3e4a, 1); g.fillRect(22, 16, 8, 10); g.fillStyle(head, 1); g.fillRect(22, 25, 8, 3)
+      g.fillStyle(tube, 1); g.fillRect(7, 36, 3, 64); g.fillStyle(0xffffff, 0.9); g.fillRect(8, 36, 1, 64)
+      g.fillStyle(0x14161e, 1); g.fillRect(6, 34, 5, 2); g.fillRect(6, 100, 5, 2)
+    })
+  }
+  // a street lamp that has been knocked sideways: the post bends, the head hangs by its wires and the glass is gone
+  bake(scene, "nc-lamp-broken", 40, 120, g => {
+    g.fillStyle(0x2a2e3a, 1); g.fillRect(17, 56, 5, 54); g.fillRect(13, 110, 14, 10)
+    g.fillStyle(0x1a1c24, 1); g.fillRect(17, 56, 2, 54)
+    g.lineStyle(5, 0x2a2e3a, 1); g.lineBetween(19, 58, 10, 36)
+    g.fillStyle(0x1a1c24, 1); g.fillRect(17, 54, 7, 3)
+    g.fillStyle(0x3a3e4a, 1); g.fillRect(1, 36, 14, 7); g.fillStyle(0x1a1c24, 1); g.fillRect(2, 42, 12, 2)
+    g.fillStyle(0xfff0b0, 0.9); g.fillTriangle(3, 42, 6, 42, 4, 46); g.fillTriangle(10, 42, 13, 42, 12, 45)
+    g.lineStyle(1, 0x0a0a10, 1); g.beginPath(); g.moveTo(8, 43); g.lineTo(6, 52); g.lineTo(8, 60); g.strokePath()
+    g.fillStyle(0x0a0a10, 1); g.fillRect(24, 76, 3, 2)
+    g.fillStyle(0xff7a2a, 1); g.fillRect(7, 59, 2, 2)
+  })
+  // a barrier with a hazard band; the scene adds the blinking warning light
+  bake(scene, "nc-barrier", 46, 26, g => {
+    g.fillStyle(0x14161e, 1); g.fillRect(3, 20, 4, 6); g.fillRect(39, 20, 4, 6)
+    for (let x = 0; x < 46; x += 8) { g.fillStyle(((x / 8) | 0) % 2 ? 0xffd030 : 0x14161e, 1); g.fillRect(x, 8, 8, 10) }
+    g.fillStyle(0x3a3e4e, 1); g.fillRect(0, 6, 46, 2); g.fillRect(0, 18, 46, 2)
+    g.fillStyle(0x14161e, 1); g.fillRect(20, 0, 6, 6)
+  })
+  // a hologram projector: a squat casing with a bright lens on top
+  bake(scene, "nc-projector", 26, 16, g => {
+    g.fillStyle(0x1a1c26, 1); g.fillRect(0, 5, 26, 11); g.fillStyle(0x3a3e4e, 1); g.fillRect(2, 2, 22, 5)
+    g.fillStyle(0xffffff, 1); g.fillRect(8, 0, 10, 3)
+    g.fillStyle(0x0a0c14, 1); g.fillRect(3, 10, 20, 2)
   })
   bake(scene, "nc-pole", 48, 150, g => {
     g.fillStyle(0x5a4030, 1); g.fillRect(21, 12, 6, 138); g.fillStyle(0x3a2a1c, 1); g.fillRect(21, 12, 2, 138)
@@ -411,6 +445,22 @@ export function bakeCityTextures(scene: Phaser.Scene) {
     for (let x = 0; x <= 48; x += 4) g.lineTo(x, 4 + Math.sin((x / 48) * Math.PI) * 6)
     g.strokePath()
     for (const x of [8, 24, 40]) { const y = 4 + Math.sin((x / 48) * Math.PI) * 6; g.fillStyle(0xffe090, 1); g.fillCircle(x, y + 5, 3); g.fillStyle(0xffffff, 0.8); g.fillRect(x - 1, y + 3, 2, 2) }
+  })
+  bake(scene, "nc-bag", 26, 24, g => {
+    g.fillStyle(0x14161e, 1); g.fillEllipse(13, 15, 24, 18); g.fillRect(9, 2, 8, 6); g.fillTriangle(8, 8, 18, 8, 13, 14)
+    g.fillStyle(0x3a3e4e, 1); g.fillEllipse(8, 12, 7, 5)
+    g.fillStyle(0x0a0a10, 1); g.fillRect(11, 1, 4, 3)
+  })
+  // washing hung across the alley: a sagging line with a few pieces of cloth
+  bake(scene, "nc-laundry", 64, 36, g => {
+    g.lineStyle(2, 0x1a0c06, 1); g.beginPath(); g.moveTo(0, 3)
+    for (let x = 0; x <= 64; x += 4) g.lineTo(x, 3 + Math.sin((x / 64) * Math.PI) * 5)
+    g.strokePath()
+    const cloth: [number, number, number, number, number][] = [[8, 0xe8e0c8, 10, 18, 0], [26, 0x4a8aa8, 12, 14, 1], [44, 0xd8584a, 9, 20, 2]]
+    for (const [x, color, cw, ch] of cloth.map(c => [c[0], c[1], c[2], c[3]] as const)) {
+      const y = 3 + Math.sin((x / 64) * Math.PI) * 5
+      g.fillStyle(color, 1); g.fillRect(x, y + 1, cw, ch); g.fillStyle(0x000000, 0.18); g.fillRect(x, y + ch - 3, cw, 3)
+    }
   })
   // a floating hologram panel: scanlines and a bright frame, tinted and animated in the scene
   bake(scene, "nc-holo", 70, 50, g => {

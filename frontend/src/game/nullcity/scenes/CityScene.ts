@@ -19,7 +19,7 @@ type PanelItem = { label: string; sub?: string; onSelect: () => void }
 type PanelModel = { portrait?: string; title: string; subtitle?: string; body?: string; items?: PanelItem[]; emptyText?: string; index?: number }
 type Panel = { model: PanelModel; index: number; container: Phaser.GameObjects.Container; rows: Phaser.GameObjects.Rectangle[] }
 
-const BAR_LABEL = "VOID BAR 입장"
+const BAR_LABEL = "VOID JAZZ BAR 입장"
 const CLINIC_LABEL = "사이버 의원 입장"
 const NOVA_LINES = "안녕, 나는 노바야!\n길 건너 영화관에는 DJ 스님 MC 천라가 있어. 네 기록들을 별처럼 이어서 지식 그래프로 보여준대.\n\nVOID BAR 마스터는 면접 연습을, 의원의 미라 선생님은 고민 상담을 도와줘.\n\n궁금한 곳의 문 앞에서 E를 눌러 봐."
 
@@ -87,7 +87,6 @@ export class CityScene extends Phaser.Scene {
     this.hud = this.add.text(16 / ZOOM, 12 / ZOOM, "", { ...textStyle(14, "#bff6ff"), backgroundColor: "#0a0f24d0", padding: { x: 8, y: 5 } }).setScale(1 / ZOOM).setDepth(UI_DEPTH + 50)
     this.add.text(16 / ZOOM, (GAME_H - 30) / ZOOM, "← → ↑ ↓ / WASD 이동 · E 상호작용", { ...textStyle(12, "#bff6ff"), backgroundColor: "#0a0f24d0", padding: { x: 8, y: 4 } }).setScale(1 / ZOOM).setDepth(UI_DEPTH + 50)
 
-    this.addRain()
     addScreenFx(this, this.calm, 0.12)
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -119,7 +118,7 @@ export class CityScene extends Phaser.Scene {
 
   /** ECHO and NOVA stand in the plaza and face each other. MC Cheonra DJs inside the cinema. */
   private addNpcs() {
-    const echoX = 640, echoY = 510 // on the pavement beside the bar
+    const echoX = 645, echoY = 498 // on the pavement in front of the bar, clear of the kerb
     const echo = this.add.image(echoX, echoY, "nc-npc").setOrigin(0.5, 1).setScale(HERO_SCALE).setDepth(echoY)
     this.spots.push({
       kind: "npc", x: echoX, y: echoY, range: SPOT_RANGE, label: "ECHO와 대화", objects: [echo, this.blockAt(echoX, echoY - 6, 36, 14)],
@@ -180,15 +179,6 @@ export class CityScene extends Phaser.Scene {
         })
       },
     })
-  }
-
-  /** Rain over the whole city, drawn in world space so it survives the camera zoom. */
-  private addRain() {
-    this.add.particles(0, -30, "nc-drop", {
-      emitZone: { type: "random", source: new Phaser.Geom.Rectangle(0, 0, CITY_W + 200, 1) },
-      angle: { min: 99, max: 103 }, speed: { min: 900, max: 1100 }, lifespan: 1400, rotate: 11, scale: 2,
-      alpha: { start: 0.35, end: 0.1 }, frequency: this.calm ? 40 : 14, blendMode: "ADD",
-    }).setDepth(UI_DEPTH - 20)
   }
 
   private startDive(topic: string, shards: GameRecord[]) {
