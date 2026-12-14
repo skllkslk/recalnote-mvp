@@ -4,6 +4,7 @@ import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "re
 import dynamic from "next/dynamic"
 import { makeBusinessProjects } from "./memory-world-model"
 import { KnowledgeMap } from "./knowledge-map"
+import { Onboarding, type OnboardingProfile } from "./onboarding"
 import { isRecallRecord, restoredRecordIds, type RecallEntry } from "@/game/nullcity/dive"
 import { isClinicRecord } from "@/game/nullcity/clinic"
 import { isGraphRecord } from "@/game/nullcity/graph"
@@ -15,7 +16,7 @@ const NullCityGame = dynamic(() => import("@/game/nullcity/NullCityGame"), {
   loading: () => <p className="nullcity-loading" role="status">Null City 접속 중…</p>,
 })
 
-type Page = "launch" | "home" | "archive" | "import" | "search" | "quests" | "world" | "studio" | "learning" | "profile" | "agent" | "nullcity"
+type Page = "launch" | "onboarding" | "home" | "archive" | "import" | "search" | "quests" | "world" | "studio" | "learning" | "profile" | "agent" | "nullcity"
 type RecordItem = { id: string; title: string; contentMarkdown: string; tags?: string[]; tracks?: string[]; projectId?: string; projectName?: string; sourceType?: string; sourcePath?: string; sourcePageId?: string; version: number; createdAt: string }
 type NotionImportResult = { totalPages: number; imported: number; duplicates: number; csvFiles: number; attachmentFiles: number; emptyPages: number }
 type Epic = { id: string; title: string; completionCriteria: string; useCase?: "CAREER" | "LEARNING" }
@@ -32,7 +33,7 @@ type AgentSession = { selectedRecordIds?: string[]; sessionId: string; useCase: 
 const emptyPlayerProfile: PlayerProfile = { displayName: "", occupation: "", currentGoal: "", experienceSummary: "", interests: [], useCase: "CAREER" }
 const nav: { id: Page; label: string; icon: string }[] = [
   { id: "home", label: "홈", icon: "⌂" },
-  { id: "profile", label: "Epic 선택", icon: "◎" },
+  { id: "profile", label: "내 목표", icon: "◎" },
   { id: "agent", label: "NPC 대화", icon: "✦" },
   { id: "quests", label: "결과물", icon: "◇" },
   { id: "archive", label: "내 경험", icon: "▤" },
@@ -120,15 +121,15 @@ const TOWERS = [
 ] as const
 
 /** Neon pixel-city backdrop shared by the login and launch screens. */
-function NeonStage({ children, tagline }: { children: React.ReactNode; tagline: string }) {
-  return <div className="neon-stage">
+function NeonStage({ children, tagline, calm }: { children: React.ReactNode; tagline?: string; calm?: boolean }) {
+  return <div className={`neon-stage${calm ? " calm" : ""}`}>
     <div className="ns-sky" aria-hidden="true" />
     {TOWERS.map((t, i) => <i key={i} className="ns-tower" aria-hidden="true" style={{ [t.side === "l" ? "left" : "right"]: `${t.x}%`, width: `${t.w}%`, height: `${t.h}%`, ["--hue" as string]: t.hue } as React.CSSProperties} />)}
     <div className="ns-road" aria-hidden="true" />
     <div className="ns-rain" aria-hidden="true" />
     <div className="ns-content">
       <h1 className="ns-title" aria-label="RecallNote"><span>RECALL</span><span>NOTE</span></h1>
-      <p className="ns-tagline">{tagline}</p>
+      {tagline && <p className="ns-tagline">{tagline}</p>}
       {children}
     </div>
   </div>
@@ -136,8 +137,10 @@ function NeonStage({ children, tagline }: { children: React.ReactNode; tagline: 
 
 function Icon({ children }: { children: string }) { return <span className="icon-mark" aria-hidden="true">{children}</span> }
 
+/** The Null City player: the orange tabby cat in a little top hat (same design as drawCat in game/nullcity/rogue.ts). */
+const CAT_RECTS: [number, number, number, number, string][] = [[2,18,2,1,"#f2a444"],[1,16,2,2,"#f2a444"],[1,17,1,1,"#b8641a"],[0,13,2,3,"#f2a444"],[0,15,2,1,"#b8641a"],[0,13,2,1,"#b8641a"],[0,12,2,1,"#fff4e0"],[5,18,2,4,"#c47a26"],[9,18,2,4,"#c47a26"],[5,22,3,2,"#fff4e0"],[5,23,3,1,"#d9c8b0"],[9,22,3,2,"#fff4e0"],[9,23,3,1,"#d9c8b0"],[4,13,8,5,"#1a2146"],[4,17,8,1,"#22e8ff"],[3,14,1,4,"#1a2146"],[3,18,1,1,"#f2a444"],[4,12,8,1,"#ff2a8a"],[3,2,1,1,"#f2a444"],[3,3,2,1,"#f2a444"],[3,4,3,1,"#f2a444"],[4,3,1,1,"#ff8aa8"],[4,4,1,1,"#ff8aa8"],[12,2,1,1,"#f2a444"],[11,3,2,1,"#f2a444"],[10,4,3,1,"#f2a444"],[11,3,1,1,"#ff8aa8"],[11,4,1,1,"#ff8aa8"],[5,4,5,1,"#f2a444"],[3,5,10,6,"#f2a444"],[2,8,1,2,"#f2a444"],[13,8,1,2,"#f2a444"],[5,11,6,1,"#fff4e0"],[6,5,1,2,"#b8641a"],[8,5,1,2,"#b8641a"],[10,5,1,2,"#b8641a"],[3,8,1,1,"#b8641a"],[12,8,1,1,"#b8641a"],[4,7,3,2,"#d9ff57"],[9,7,3,2,"#d9ff57"],[5,7,1,2,"#0a0a1a"],[10,7,1,2,"#0a0a1a"],[4,7,1,1,"#ffffff"],[9,7,1,1,"#ffffff"],[6,9,4,2,"#fff4e0"],[7,9,2,1,"#ff6a8a"],[8,10,1,1,"#6a3a2a"],[7,10,1,1,"#d9c8b0"],[9,10,1,1,"#d9c8b0"],[0,9,3,1,"#ffffff"],[0,11,3,1,"#ffffff"],[13,9,3,1,"#ffffff"],[13,11,3,1,"#ffffff"],[5,3,6,1,"#5b3fb0"],[6,0,4,3,"#5b3fb0"],[6,2,4,1,"#ffd35a"],[7,0,1,1,"#7c62d6"],[12,14,1,4,"#1a2146"],[12,18,1,1,"#fff4e0"],[13,17,1,2,"#6a4a1a"],[13,16,2,1,"#ffd35a"],[14,12,1,4,"#dfe7ff"],[14,11,1,1,"#ffffff"]]
 function PlayerSprite() {
-  return <svg viewBox="0 0 32 40" shapeRendering="crispEdges" role="img" aria-label="픽셀 모험가 캐릭터"><path fill="#8358dc" d="M7 10h18v4h-3v4h-2v4h-8v-4h-2v-4H7z"/><path fill="#f3c84f" d="M6 18h20v3H6z"/><path fill="#efb58f" d="M10 21h12v8H10z"/><path fill="#101a2d" d="M12 24h2v2h-2zm7 0h2v2h-2z"/><path fill="#5276bd" d="M8 29h16v7H8z"/><path fill="#8358dc" d="M5 29h3v7H5zm19 0h3v7h-3z"/><path fill="#18233d" d="M9 36h6v3H9zm9 0h6v3h-6z"/><path fill="#6ce8db" d="M27 22h2v15h-2zm-1-2h4v2h-4z"/></svg>
+  return <svg viewBox="0 0 16 26" shapeRendering="crispEdges" role="img" aria-label="모자를 쓴 고양이">{CAT_RECTS.map(([x, y, w, h, fill], i) => <rect key={i} x={x} y={y} width={w} height={h} fill={fill} />)}</svg>
 }
 
 function EmptyState({ icon, title, copy, action }: { icon: string; title: string; copy: string; action?: React.ReactNode }) {
@@ -201,6 +204,10 @@ export default function App() {
   const [error, setError] = useState("")
   const [query, setQuery] = useState("")
   const [submittedQuery, setSubmittedQuery] = useState("")
+  const [searchScope, setSearchScope] = useState<"all" | "experience" | "learning">("all")
+  const [searchSource, setSearchSource] = useState<"all" | "recent" | "notion" | "manual">("all")
+  const [searchTrack, setSearchTrack] = useState("")
+  const [recentSearches, setRecentSearches] = useState<string[]>([])
   const [selectedRecord, setSelectedRecord] = useState<RecordItem | null>(null)
   const [recordEditor, setRecordEditor] = useState(false)
   const [editingRecord, setEditingRecord] = useState<RecordItem | null>(null)
@@ -245,7 +252,7 @@ export default function App() {
       setProposals(proposalRows.filter(row => row.epicId === activeEpic.id))
       setQuests(questRows.filter(row => row.epicId === activeEpic.id))
       setProfile(playerProfile)
-      if (!playerProfile.onboardingCompleted) setPage("profile")
+      if (!playerProfile.onboardingCompleted) setPage("onboarding")
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "데이터를 불러오지 못했습니다.")
     } finally { setLoading(false) }
@@ -264,6 +271,13 @@ export default function App() {
       const session = await request<Partial<AgentSession>>("/agent-sessions/latest").catch(() => ({} as Partial<AgentSession>))
       if (session.sessionId) setAgentSession(session as AgentSession)
     }).catch(() => { setLoginError("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."); setAuthenticated(false) })
+  }, [])
+
+  useEffect(() => {
+    try {
+      const saved: unknown = JSON.parse(window.localStorage.getItem("recallnote.recent-searches") ?? "[]")
+      if (Array.isArray(saved)) setRecentSearches(saved.filter((item): item is string => typeof item === "string").slice(0, 6))
+    } catch { /* Ignore a corrupted history entry. */ }
   }, [])
 
   useEffect(() => {
@@ -308,9 +322,18 @@ export default function App() {
   const learningNotes = records.filter(record => record.tags?.includes("learning-note"))
   const searchResults = useMemo(() => {
     const term = submittedQuery.trim().toLocaleLowerCase()
-    if (!term) return records
-    return records.filter(record => `${record.title} ${record.contentMarkdown} ${(record.tags ?? []).join(" ")} ${(record.tracks ?? []).join(" ")}`.toLocaleLowerCase().includes(term))
-  }, [records, submittedQuery])
+    const monthAgo = Date.now() - 30 * 24 * 60 * 60 * 1000
+    return records.filter(record => {
+      const learning = Boolean(record.tags?.includes("learning-note"))
+      if (searchScope === "experience" && learning) return false
+      if (searchScope === "learning" && !learning) return false
+      if (searchSource === "recent" && !(new Date(record.createdAt).getTime() >= monthAgo)) return false
+      if (searchSource === "notion" && record.sourceType !== "notion") return false
+      if (searchSource === "manual" && record.sourceType === "notion") return false
+      if (searchTrack && !(record.tracks ?? ["미분류"]).includes(searchTrack)) return false
+      return !term || `${record.title} ${record.contentMarkdown} ${(record.tags ?? []).join(" ")} ${(record.tracks ?? []).join(" ")}`.toLocaleLowerCase().includes(term)
+    })
+  }, [records, submittedQuery, searchScope, searchSource, searchTrack])
   const selectedQuest = quests.find(quest => quest.id === studioQuest)
   const worldProjects = useMemo(() => page === "world" ? makeBusinessProjects(experienceRecords, quests) : [], [page, experienceRecords, quests])
   const learningSuggestions = [
@@ -319,12 +342,12 @@ export default function App() {
     { title: "경력기술서 문장을 간결하게 다듬기", copy: "상황보다 행동과 결과가 잘 드러나도록 문장을 줄이는 연습을 해보세요." },
   ]
   const careerStages = [
-    { title: "Epic 선택과 입력", complete: Boolean(profile.onboardingCompleted) },
+    { title: "목표 설정과 입력", complete: Boolean(profile.onboardingCompleted) },
     { title: "기록 선택과 초안 만들기", complete: Boolean(agentSession?.proposalId) || quests.length > 0 },
     { title: "결과물 검토 및 저장", complete: quests.length > 0 },
   ]
   const completedCareerStages = careerStages.filter(stage => stage.complete).length
-  const nextAction = !profile.onboardingCompleted ? "Epic을 선택해 주세요" : agentSession?.state === "PROPOSAL_PENDING" ? "결과물을 검토해 주세요" : agentSession ? "리콜 가이드가 기다리고 있어요" : "새로운 결과물을 만들어볼까요?"
+  const nextAction = !profile.onboardingCompleted ? "목표를 정해 주세요" : agentSession?.state === "PROPOSAL_PENDING" ? "결과물을 검토해 주세요" : agentSession ? "리콜 가이드가 기다리고 있어요" : "새로운 결과물을 만들어볼까요?"
   const nextActionHint = "경력기술서 또는 학습 로드맵을 선택해 초안을 만들고, 내용을 검토한 뒤 저장하세요."
 
 
@@ -338,8 +361,16 @@ export default function App() {
     setImportFiles([]); setNotionZip(null); setImportTitle(""); setImportContent(""); setImportProject(""); setImportMode("notion"); setPage("import")
   }
   function runSearch(event: FormEvent) {
-    event.preventDefault(); setSubmittedQuery(query.trim()); setPage("search")
+    event.preventDefault()
+    const term = query.trim()
+    setSubmittedQuery(term); setPage("search")
+    if (term) setRecentSearches(current => {
+      const next = [term, ...current.filter(item => item !== term)].slice(0, 6)
+      try { window.localStorage.setItem("recallnote.recent-searches", JSON.stringify(next)) } catch { /* Storage can be unavailable in private mode. */ }
+      return next
+    })
   }
+  function searchAgain(term: string) { setQuery(term); setSubmittedQuery(term) }
   async function saveRecord(event: FormEvent) {
     event.preventDefault()
     if (!title.trim() || !content.trim()) return
@@ -418,13 +449,29 @@ export default function App() {
     event.preventDefault(); setBusy(true); setError("")
     try {
       const saved = await request<PlayerProfile>("/users/me/profile", { method: "PUT", body: JSON.stringify({ ...profileDraft, interests: profileInterests.split(",").map(item => item.trim()).filter(Boolean) }) })
-      setProfile(saved); setProfileInterests(saved.interests.join(", ")); setNotice("Epic을 선택했습니다. 편한 방식으로 내용을 입력해 주세요."); setCaptureFields({}); setAgentCapture(""); setAgentTitle(""); setAgentFreeText({}); setAgentSession(null); setPage("agent"); await refresh()
+      setProfile(saved); setProfileInterests(saved.interests.join(", ")); setNotice("목표를 저장했습니다. 편한 방식으로 내용을 입력해 주세요."); setCaptureFields({}); setAgentCapture(""); setAgentTitle(""); setAgentFreeText({}); setAgentSession(null); setPage("agent"); await refresh()
     } catch (cause) { setError(cause instanceof Error ? cause.message : "프로필을 저장하지 못했습니다.") }
     finally { setBusy(false) }
   }
 
+  async function onboardingUploadZip(file: File) {
+    const form = new FormData()
+    form.append("file", file); form.append("project", "")
+    const result = await request<NotionImportResult>("/imports/notion", { method: "POST", body: form })
+    await refresh()
+    return `페이지 ${result.totalPages}개 중 ${result.imported}개를 저장했어요 (중복 ${result.duplicates}개 제외).`
+  }
+  async function onboardingSaveNote(title: string, contentMarkdown: string) {
+    await request("/records", { method: "POST", body: JSON.stringify({ title, contentMarkdown, tags: [] }) })
+    await refresh()
+  }
+  async function onboardingFinish(draftProfile: OnboardingProfile) {
+    const saved = await request<PlayerProfile>("/users/me/profile", { method: "PUT", body: JSON.stringify(draftProfile) })
+    setProfile(saved); setNotice("목표를 저장했어요. 이제 가이드와 시작해 볼까요?"); setPage("home"); await refresh()
+  }
+
   function openAgent() {
-    if (!profile.onboardingCompleted) { setPage("profile"); return }
+    if (!profile.onboardingCompleted) { setPage("onboarding"); return }
     setPage("agent")
   }
 
@@ -527,7 +574,11 @@ export default function App() {
     </section>
   </NeonStage>
 
-  return <div className={`app-shell ${page === "nullcity" ? "on-nullcity" : ""} ${page === "nullcity" && diveFocus ? "nullcity-focus" : ""}`}>
+  if (page === "onboarding") return <NeonStage calm>
+    <Onboarding avatar={<PlayerSprite />} initial={profile} recordCount={experienceRecords.length} onUploadZip={onboardingUploadZip} onSaveNote={onboardingSaveNote} onFinish={onboardingFinish} />
+  </NeonStage>
+
+  return <div className={`app-shell ${page === "nullcity" ? "on-nullcity" : ""} ${page === "search" ? "on-search" : ""} ${page === "nullcity" && diveFocus ? "nullcity-focus" : ""}`}>
     <div className="app-main">
       <div className="app-hud">
         <header className="topbar"><button type="button" className={`player-hud ${page === "profile" ? "selected" : ""}`} onClick={() => setPage("profile")} aria-label="내 플레이어 프로필 열기"><span className="top-player-sprite"><PlayerSprite /></span><span className="top-player-details"><small>PLAYER · LV.{completedCareerStages + 1}</small><strong>{profile.displayName || "프로필 입력"}</strong><span>기록 {experienceRecords.length} · 단계 {quests.length}</span><i className="player-progress"><b style={{ width: `${completedCareerStages / careerStages.length * 100}%` }} /></i></span><span className="profile-open-mark">↗</span></button><div className="topbar-right"><button className="button secondary" onClick={() => void logout()}>로그아웃</button><button className="brand hud-brand" onClick={() => setPage("launch")}><span className="brand-mark">R</span><span>RecallNote</span></button><button className="button primary" onClick={openNewRecord}>＋ 새 기록</button></div></header>
@@ -560,10 +611,10 @@ export default function App() {
         </section>}
       </main>}
       {page === "profile" && <main className="page inner-page profile-page">
-        <div className="page-title"><div><p className="eyebrow">PLAYER PROFILE</p><h1>첫 모험의 Epic을 선택하세요</h1><p>프로필은 경력기술서 작성과 학습 제안을 개인화하는 데 사용됩니다.</p></div></div>
+        <div className="page-title"><div><p className="eyebrow">PLAYER PROFILE</p><h1>나의 목표를 정하세요</h1><p>프로필은 경력기술서 작성과 학습 제안을 개인화하는 데 사용됩니다.</p></div></div>
         <div className="profile-layout">
-          <section className="profile-character-card"><span className="profile-level">LV. {String(completedCareerStages + 1).padStart(2, "0")}</span><div className="profile-character-scene"><PlayerSprite /><span className="profile-class">MEMORY ALCHEMIST</span></div><div className="profile-character-stats"><span><small>경험 기록</small><b>{experienceRecords.length}</b></span><span><small>학습 노트</small><b>{learningNotes.length}</b></span><span><small>작성 단계</small><b>{quests.length}</b></span></div><div className="profile-xp"><div><small>CAREER QUEST</small><b>{completedCareerStages}/{careerStages.length} 단계</b></div><i><b style={{ width: `${completedCareerStages / careerStages.length * 100}%` }} /></i></div></section>
-          <form className="profile-form" onSubmit={savePlayerProfile}><div className="profile-form-heading"><div><p className="eyebrow">PLAYER PROFILE</p><h2>{profileDraft.displayName || "모험가"}</h2></div><span className="profile-online">PROFILE</span></div><p className="eyebrow">01 · EPIC 선택</p><p className="profile-form-intro">먼저 어떤 결과물을 만들지 선택해 주세요. 선택에 따라 NPC의 질문과 제안이 달라집니다.</p>
+          <section className="profile-character-card"><span className="profile-level">LV. {String(completedCareerStages + 1).padStart(2, "0")}</span><div className="profile-character-scene"><PlayerSprite /><span className="profile-class">MEMORY CAT</span></div><div className="profile-character-stats"><span><small>경험 기록</small><b>{experienceRecords.length}</b></span><span><small>학습 노트</small><b>{learningNotes.length}</b></span><span><small>작성 단계</small><b>{quests.length}</b></span></div><div className="profile-xp"><div><small>CAREER QUEST</small><b>{completedCareerStages}/{careerStages.length} 단계</b></div><i><b style={{ width: `${completedCareerStages / careerStages.length * 100}%` }} /></i></div></section>
+          <form className="profile-form" onSubmit={savePlayerProfile}><div className="profile-form-heading"><div><p className="eyebrow">PLAYER PROFILE</p><h2>{profileDraft.displayName || "모험가"}</h2></div><span className="profile-online">PROFILE</span></div><p className="eyebrow">01 · 목표 선택</p><p className="profile-form-intro">먼저 어떤 목표로 기록할지 선택해 주세요. 선택에 따라 NPC의 질문과 제안이 달라집니다.</p>
             <div className="use-case-picker"><button type="button" className={`use-case-option ${profileDraft.useCase === "CAREER" ? "selected" : ""}`} onClick={() => setProfileDraft({ ...profileDraft, useCase: "CAREER" })}><strong>경력기술서 초안</strong><small>경험을 성과 중심의 문장과 작성 단계로 정리</small></button><button type="button" className={`use-case-option ${profileDraft.useCase === "LEARNING" ? "selected" : ""}`} onClick={() => setProfileDraft({ ...profileDraft, useCase: "LEARNING" })}><strong>학습 로드맵</strong><small>경험과 목표를 다음 학습 단계로 연결</small></button></div>
             <label className="field-label">표시 이름<input value={profileDraft.displayName} onChange={event => setProfileDraft({ ...profileDraft, displayName: event.target.value })} placeholder="예: 김리콜" /></label>
             {profileDraft.useCase === "CAREER" ? <><label className="field-label">현재 역할<input value={profileDraft.occupation} onChange={event => setProfileDraft({ ...profileDraft, occupation: event.target.value })} placeholder="예: 백엔드 개발자" /></label><label className="field-label">목표 직무 또는 작성 목적<input value={profileDraft.currentGoal} onChange={event => setProfileDraft({ ...profileDraft, currentGoal: event.target.value })} placeholder="예: 새로운 팀으로 이직" /></label><label className="field-label">경력 요약<textarea rows={4} value={profileDraft.experienceSummary} onChange={event => setProfileDraft({ ...profileDraft, experienceSummary: event.target.value })} placeholder="연차, 주요 분야, 해온 일을 간단히 적어보세요." /></label><label className="field-label">관심 기술 <span className="label-hint">쉼표로 구분</span><input value={profileInterests} onChange={event => setProfileInterests(event.target.value)} placeholder="예: Spring Boot, 접근성, 데이터" /></label></> : <><label className="field-label">현재 학습 수준<input value={profileDraft.occupation} onChange={event => setProfileDraft({ ...profileDraft, occupation: event.target.value })} placeholder="예: 기본 개념을 아는 초급" /></label><label className="field-label">학습 목표<input value={profileDraft.currentGoal} onChange={event => setProfileDraft({ ...profileDraft, currentGoal: event.target.value })} placeholder="예: 실제 프로젝트에 적용하기" /></label><label className="field-label">배우고 싶은 주제<textarea rows={4} value={profileDraft.experienceSummary} onChange={event => setProfileDraft({ ...profileDraft, experienceSummary: event.target.value })} placeholder="어떤 주제를 어떤 이유로 배우고 싶은지 적어보세요." /></label><label className="field-label">관심 분야 <span className="label-hint">쉼표로 구분</span><input value={profileInterests} onChange={event => setProfileInterests(event.target.value)} placeholder="예: 보안, 테스트, 시스템 설계" /></label></>}
@@ -571,7 +622,7 @@ export default function App() {
           </form>
         </div>
       </main>}
-      {page === "launch" && <main className="launch-page"><NeonStage tagline="내 경험을 기억하고, 커리어로 잇다">
+      {page === "launch" && <main className="launch-page"><NeonStage calm>
         <div className="ns-panel launch-grid">
           <section className="launch-card search" aria-label="빠른 검색">
             <h2>QUICK SEARCH <small>빠른 검색</small></h2>
@@ -598,7 +649,23 @@ export default function App() {
         <section className="home-status-row" aria-label="작업 현황"><button onClick={() => setPage("archive")}><span className="status-pixel-icon">▤</span><span><small>경험 기록</small><strong>{experienceRecords.length}</strong></span><i>열기 →</i></button><button onClick={() => setPage("learning")}><span className="status-pixel-icon learning">✎</span><span><small>학습 노트</small><strong>{learningNotes.length}</strong></span><i>열기 →</i></button></section>
       </main>}
 
-{page === "search" && <main className="page inner-page"><div className="search-results-head"><button className="back-link" onClick={() => setPage("home")}>← 홈</button><form className="search-bar compact" onSubmit={runSearch}><Icon>⌕</Icon><input value={query} onChange={event => setQuery(event.target.value)} placeholder="기록 검색" aria-label="검색어" /><button className="search-submit" type="submit">검색</button></form></div><div className="page-title"><div><p className="eyebrow">QUICK SEARCH</p><h1>{submittedQuery ? `“${submittedQuery}” 검색 결과` : "전체 기록"}</h1><p>{searchResults.length}개의 기록이 검색되었습니다.</p></div></div>{loading ? <div className="loading-state">기록을 불러오는 중…</div> : searchResults.length ? <div className="results-layout"><RecordPages key={submittedQuery} records={searchResults} className="result-list">{visible => visible.map(record => <button className="result-card" key={record.id} onClick={() => setSelectedRecord(record)}><div className="result-meta"><span className="source-pill">기록 · v{record.version}</span><span>{dateLabel(record.createdAt)}</span></div><h2>{record.title}</h2><p>{record.contentMarkdown.slice(0, 360)}</p><span className="result-open">원본 기록 보기 →</span></button>)}</RecordPages><aside className="search-assist"><span className="assist-gem">✦</span><p className="eyebrow">NEXT STEP</p><h2>찾은 경험을<br />경력기술서로 이어보세요.</h2><p>기록을 바탕으로 작성 단계를 제안하고, 원본 근거를 확인할 수 있습니다.</p><button className="button primary full-width" disabled={!experienceRecords.length || busy} onClick={startFromSearch}>{agentSession ? "NPC 대화 이어가기 →" : "선택·확인하고 결과물 만들기 →"}</button><button className="button secondary full-width" onClick={() => setPage("studio")}>경력기술서</button></aside></div> : <EmptyState icon="⌕" title="검색 결과가 없습니다" copy="검색어를 바꾸거나 기록 보관함에 경험을 추가해 보세요." action={<><button className="button secondary" onClick={openImport}>기록 가져오기</button><button className="button primary" onClick={openNewRecord}>직접 기록하기</button></>} />}</main>}
+{page === "search" && <main className="page inner-page search-page">
+  <div className="search-results-head"><button className="back-link" onClick={() => setPage("home")}>← 홈</button><form className="search-bar compact" onSubmit={runSearch}><Icon>⌕</Icon><input value={query} onChange={event => setQuery(event.target.value)} placeholder="기록, 경험, 태그를 검색하세요…" aria-label="검색어" /><button className="search-submit" type="submit">검색</button></form></div>
+  <div className="search-shell">
+    <aside className="search-index" aria-label="아카이브 인덱스">
+      <p className="eyebrow">ARCHIVE INDEX</p>
+      <nav className="index-list">{([["all", "전체 기록", records.length], ["experience", "내 경험", experienceRecords.length], ["learning", "학습 노트", learningNotes.length]] as const).map(([id, label, count]) => <button type="button" key={id} aria-pressed={searchScope === id} className={searchScope === id ? "active" : ""} onClick={() => setSearchScope(id)}><span>{label}</span><b>{count}</b></button>)}</nav>
+      {trackCounts.size > 0 && <><p className="eyebrow">TRACKS</p><div className="index-tags">{[...trackCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8).map(([track, count]) => <button type="button" key={track} aria-pressed={searchTrack === track} className={searchTrack === track ? "active" : ""} onClick={() => setSearchTrack(current => current === track ? "" : track)}>{track} · {count}</button>)}</div></>}
+      {recentSearches.length > 0 && <><p className="eyebrow">RECENT SEARCHES</p><ul className="index-recent">{recentSearches.map(term => <li key={term}><button type="button" onClick={() => searchAgain(term)}>{term}</button></li>)}</ul></>}
+    </aside>
+    <section className="search-main" aria-label="검색 결과">
+      <div className="search-chips" role="group" aria-label="기록 종류">{([["all", "전체"], ["recent", "최근 30일"], ["notion", "Notion"], ["manual", "직접 입력"]] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={searchSource === id} className={searchSource === id ? "active" : ""} onClick={() => setSearchSource(id)}>{label}</button>)}</div>
+      <div className="search-count"><h1>{submittedQuery ? `“${submittedQuery}” 검색 결과` : "전체 기록"}</h1><span role="status">{searchResults.length}개</span></div>
+      {loading ? <div className="loading-state">기록을 불러오는 중…</div> : searchResults.length ? <RecordPages key={`${submittedQuery}|${searchScope}|${searchSource}|${searchTrack}`} records={searchResults} className="result-list">{visible => visible.map(record => { const tags = (record.tags ?? []).filter(tag => tag !== "learning-note").slice(0, 3); return <button className="result-card" key={record.id} onClick={() => setSelectedRecord(record)}><div className="result-top"><h2>{record.title}</h2><span>{dateLabel(record.createdAt)}</span></div><div className="result-tags"><span className="source-pill">{record.tags?.includes("learning-note") ? "학습 노트" : record.sourceType === "notion" ? "Notion" : "직접 입력"}</span>{tags.map(tag => <span className="tag-pill" key={tag}>#{tag.replace(/^project:/, "")}</span>)}</div><p>{record.contentMarkdown.slice(0, 220)}</p><span className="result-open">{record.tracks?.join(" · ") || "미분류"} · v{record.version} · 열기 →</span></button> })}</RecordPages> : <EmptyState icon="⌕" title="검색 결과가 없습니다" copy="검색어나 필터를 바꾸거나 기록 보관함에 경험을 추가해 보세요." action={<><button className="button secondary" onClick={openImport}>기록 가져오기</button><button className="button primary" onClick={openNewRecord}>직접 기록하기</button></>} />}
+    </section>
+    <aside className="search-assist"><span className="assist-gem">✦</span><p className="eyebrow">NEXT STEP</p><h2>찾은 경험을<br />결과물로 이어보세요.</h2><p>기록을 바탕으로 작성 단계를 제안하고, 원본 근거를 확인할 수 있습니다.</p><button className="button primary full-width" disabled={!experienceRecords.length || busy} onClick={startFromSearch}>{agentSession ? "NPC 대화 이어가기 →" : "선택·확인하고 결과물 만들기 →"}</button><button className="button secondary full-width" onClick={() => setPage("studio")}>경력기술서</button></aside>
+  </div>
+</main>}
 
 {page === "archive" && <main className="page inner-page"><div className="page-title"><div><p className="eyebrow">RECORD ARCHIVE</p><h1>내 경험</h1><p>경력기술서의 근거가 될 프로젝트 경험과 결과를 확인합니다.</p></div><div className="title-actions"><button className="button secondary" onClick={openNewRecord}>＋ 직접 입력</button><button className="button primary" onClick={openImport}>↥ 기록 가져오기</button></div></div>{experienceRecords.length > 0 && <div className="goal-banner"><div><strong>가져온 경험으로 결과물을 만들어보세요</strong><p>목적 선택 → 기록 선택 → 초안 만들기 → 검토 후 저장 순서로 진행합니다.</p></div><button className="button primary" onClick={openAgent}>{agentSession ? "NPC 대화 이어가기" : "이 기록으로 결과물 만들기 →"}</button></div>}{trackPicker}<div className="archive-toolbar"><span>전체 기록 <strong>{experienceRecords.length}</strong></span><span className="toolbar-note">원본 경험을 확인하고 경력기술서 근거로 선택하세요.</span></div>{loading ? <div className="loading-state">기록을 불러오는 중…</div> : trackRecords.length ? <RecordPages key={trackFilter} records={trackRecords} className="archive-grid">{visible => visible.map(record => <button className="archive-card" key={record.id} onClick={() => setSelectedRecord(record)}><div className="archive-card-top"><span className="source-pill">기록 · v{record.version}</span><span>{dateLabel(record.createdAt)}</span></div><h2>{record.title}</h2><p>{record.contentMarkdown.slice(0, 230)}{record.contentMarkdown.length > 230 ? "…" : ""}</p><div className="archive-card-foot"><span>{record.tracks?.join(" · ") || "미분류"}</span><span>원본 열기 →</span></div></button>)}</RecordPages> : <EmptyState icon="▤" title={experienceRecords.length ? "이 트랙에 해당하는 기록이 없습니다" : "아직 저장된 기록이 없어요"} copy="Markdown 파일을 가져오거나 업무 경험을 직접 적어보세요." action={<><button className="button secondary" onClick={openNewRecord}>직접 기록하기</button><button className="button primary" onClick={openImport}>Markdown 가져오기</button></>} />}</main>}
 
@@ -631,7 +698,7 @@ export default function App() {
         </form>
       </main>}
 
-      {page === "quests" && <main className="page inner-page"><div className="page-title"><div><p className="eyebrow">03 · REVIEW & SAVE</p><h1>결과물 검토 및 저장</h1><p>선택한 Epic: {epic?.title}</p></div><button className="button primary" onClick={openAgent}>{agentSession ? "NPC 대화 이어가기" : "새 결과물 만들기"}</button></div>
+      {page === "quests" && <main className="page inner-page"><div className="page-title"><div><p className="eyebrow">03 · REVIEW & SAVE</p><h1>결과물 검토 및 저장</h1><p>나의 목표: {profile.currentGoal || epic?.title}</p></div><button className="button primary" onClick={openAgent}>{agentSession ? "NPC 대화 이어가기" : "새 결과물 만들기"}</button></div>
         {agentSession?.state === "PROPOSAL_PENDING" && <div className="goal-banner"><p>NPC가 만든 결과물이 검토를 기다리고 있어요.</p><button className="button primary" onClick={() => setPage("agent")}>결과물 검토하기 →</button></div>}
         <section className="proposals-section"><h2>검토할 제안</h2>{pending.map(proposal => <ProposalReviewCard key={proposal.id} proposal={proposal} busy={busy} onReject={item => void decide(item, "REJECT")} onAccept={(item, edited) => void decide(item, "ACCEPT_EDITED", edited)} onOpenRecord={id => { const record = records.find(row => row.id === id); if (record) setSelectedRecord(record) }} />)}</section>
         <h2>저장한 결과물</h2>{quests.length ? <div className="quest-grid">{quests.map(quest => <article className="quest-card-large" key={quest.id}><span className="status-pill active">저장됨</span><h2>{quest.title}</h2><pre className="record-body">{quest.resultMarkdown || quest.description}</pre><details><summary>실행 단계와 완료 기준</summary><ol>{quest.steps.map((step, index) => <li key={index}>{step}</li>)}</ol><p>{quest.completionCriteria}</p></details>{quest.evidence && quest.evidence.length > 0 && <details><summary>연결된 원본 근거 {quest.evidence.length}개</summary>{quest.evidence.map((source, index) => <button type="button" className="evidence-row" key={`${source.recordId}-${index}`} onClick={() => { const record = records.find(item => item.id === source.recordId); if (record) setSelectedRecord(record) }}><strong>{source.recordTitle} · v{source.recordVersion}</strong><blockquote>{source.excerpt}</blockquote><span>{records.some(item => item.id === source.recordId) ? "원본 보기 →" : "현재 원본은 삭제되었거나 조회할 수 없습니다."}</span></button>)}</details>}<button className="button secondary" onClick={() => { const blob = new Blob([quest.resultMarkdown || quest.description], { type: "text/markdown;charset=utf-8" }); const url = URL.createObjectURL(blob); const anchor = document.createElement("a"); anchor.href = url; anchor.download = "recallnote-result.md"; anchor.click(); URL.revokeObjectURL(url) }}>Markdown 내보내기</button></article>)}</div> : <EmptyState icon="◇" title="저장한 결과물이 없습니다" copy="초안을 만들고 검토한 뒤 저장해 주세요." action={<button className="button primary" onClick={openAgent}>NPC 만나기 →</button>} />}
